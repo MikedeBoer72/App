@@ -218,12 +218,16 @@ export function wonDays(s: State): string[] {
 }
 
 /**
- * Missed yesterday (after the start date)? Then today is stormy, until you
- * win today, which brings a rainbow. Nothing in the garden is ever lost.
+ * Did nothing at all yesterday (after the start date)? Then today is stormy,
+ * until you win today, which brings a rainbow. A day with at least one task
+ * done keeps the sky clear. Nothing in the garden is ever lost.
  */
 export function weatherFor(s: State, today: string): 'clear' | 'storm' | 'rainbow' {
   const y = addDays(today, -1);
-  if (y < s.startDate || isWon(s, y)) return 'clear';
+  if (y < s.startDate) return 'clear';
+  const done = s.days[y]?.done ?? {};
+  const anyDone = tasksFor(y).some((t) => done[t]);
+  if (anyDone) return 'clear';
   return isWon(s, today) ? 'rainbow' : 'storm';
 }
 

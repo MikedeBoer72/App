@@ -89,7 +89,7 @@ export function today(s: State, day: string): string {
   const wx = isToday ? weatherFor(s, day) : 'clear';
   const wxNote =
     wx === 'storm'
-      ? `<div class="card" style="border-color:rgba(160,175,190,.4)"><b>⛈ A storm over the garden.</b> <span class="muted">Yesterday slipped. Nothing was lost. Win today and the sky clears.</span></div>`
+      ? `<div class="card" style="border-color:rgba(160,175,190,.4)"><b>⛈ A storm over the garden.</b> <span class="muted">Yesterday nothing got done. Nothing was lost. Win today and the sky clears.</span></div>`
       : wx === 'rainbow'
         ? `<div class="card won"><b>🌈 You came back.</b> <span class="muted">The storm has passed. That is what a top seller does.</span></div>`
         : '';

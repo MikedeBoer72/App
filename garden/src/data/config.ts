@@ -46,7 +46,8 @@ export const FLOWER_COLORS: Record<FlowerSpecies, string> = {
 export const TASKS: Record<TaskId, TaskDef> = {
   workout: { id: 'workout', title: 'Morning workout', hint: 'Before work. Log it in the Workout tab.', flower: 'poppy' },
   clean: { id: 'clean', title: 'Ate clean', hint: 'Nothing bad. Cooked my own food, no Jumbo ready-meals.', flower: 'daisy' },
-  coffee: { id: 'coffee', title: 'Coffee only', hint: 'No Monster, no energy drinks.', flower: 'lavender' },
+  // Internal id stays 'coffee' so earlier ticks, won days and flowers keep counting.
+  coffee: { id: 'coffee', title: 'Meditate', hint: 'A few quiet minutes. Breathe, reset, focus.', flower: 'lavender' },
   kzbb: { id: 'kzbb', title: '2+ KZBB sales', hint: 'Two is the floor. Top seller.', flower: 'sunflower' },
   jumbo: { id: 'jumbo', title: 'Groceries at Jumbo', hint: 'Shop for the week. Ingredients, not snacks.', flower: 'cornflower' },
   reflect: { id: 'reflect', title: 'Reflect on the week', hint: 'Write down what went well and what is next.', flower: 'foxglove' },
