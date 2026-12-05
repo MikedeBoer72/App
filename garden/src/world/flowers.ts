@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { FlowerSpecies } from '../data/config';
+import { RARE_COLORS, type Rarity } from '../data/rewards';
 import { mulberry32 } from './noise';
 import { windify } from './wind';
 
@@ -22,12 +23,24 @@ function colorize(g: THREE.BufferGeometry, c: THREE.Color, jitter = 0, rnd?: Rnd
   return g;
 }
 
+/** Mark a part as petal-like so it can glow (epic, crystal, moonflower). */
+function bright<T extends THREE.BufferGeometry>(g: T): T {
+  g.setAttribute('glow', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(1), 1));
+  return g;
+}
+
 /** Strip non-essential attributes so geometries merge cleanly. */
 function clean(g: THREE.BufferGeometry) {
   const ng = g.index ? g.toNonIndexed() : g;
-  for (const k of Object.keys(ng.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'color') ng.deleteAttribute(k);
+  for (const k of Object.keys(ng.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'color' && k !== 'glow') ng.deleteAttribute(k);
+  if (!ng.attributes.glow) ng.setAttribute('glow', new THREE.BufferAttribute(new Float32Array(ng.attributes.position.count), 1));
   return ng;
 }
+
+/** Colour overrides for the clump being built (rare and crystal variants). */
+let pal: { petal?: THREE.Color; center?: THREE.Color } = {};
+const P = (def: string) => (pal.petal ? pal.petal.clone() : new THREE.Color(def));
+const C = (def: string) => (pal.center ? pal.center.clone() : new THREE.Color(def));
 
 /** Curved petal pointing along +Y from origin. */
 function petal(len: number, wid: number, cup: number, curl = 0): THREE.BufferGeometry {
@@ -88,7 +101,7 @@ function headRing(
       g.rotateX(-tilt - l * 0.25 + (rnd() - 0.5) * 0.15);
       g.rotateY((i / count) * Math.PI * 2 + l * (Math.PI / count) + (rnd() - 0.5) * 0.12);
       const c = color.clone().offsetHSL((rnd() - 0.5) * 0.015, 0, (rnd() - 0.5) * 0.06 - l * 0.04);
-      out.push(colorize(g, c));
+      out.push(bright(colorize(g, c)));
     }
   }
   return out;
@@ -97,7 +110,7 @@ function headRing(
 function disc(r: number, h: number, color: THREE.Color): THREE.BufferGeometry {
   const g = new THREE.SphereGeometry(r, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2);
   g.scale(1, h / r, 1);
-  return colorize(g, color);
+  return bright(colorize(g, color));
 }
 
 function bloomFor(species: FlowerSpecies, rnd: Rnd): Bloom {
@@ -121,8 +134,8 @@ function bloomFor(species: FlowerSpecies, rnd: Rnd): Bloom {
       const h = 0.45 + rnd() * 0.25;
       const bx = (rnd() - 0.5) * 0.12, bz = (rnd() - 0.5) * 0.12;
       parts.push(colorize(stem(h, 0.008, bx, bz), GREEN));
-      const ring = headRing(rnd, 4, 0.075, 0.12, 1.1, 0.7, new THREE.Color('#c42a1f'));
-      const center = disc(0.018, 0.02, new THREE.Color('#1c1a10'));
+      const ring = headRing(rnd, 4, 0.075, 0.12, 1.1, 0.7, P('#c42a1f'));
+      const center = disc(0.018, 0.02, C('#1c1a10'));
       for (const g of [...ring, center]) add(g, h, bx, bz);
       leaves(h, 3, 0.12, 0.05);
       break;
@@ -131,8 +144,8 @@ function bloomFor(species: FlowerSpecies, rnd: Rnd): Bloom {
       const h = 0.22 + rnd() * 0.16;
       const bx = (rnd() - 0.5) * 0.08, bz = (rnd() - 0.5) * 0.08;
       parts.push(colorize(stem(h, 0.005, bx, bz), GREEN));
-      const ring = headRing(rnd, 16, 0.045, 0.014, 0.3, 1.35, new THREE.Color('#f6f3ea'));
-      const center = disc(0.014, 0.012, new THREE.Color('#e3b21c'));
+      const ring = headRing(rnd, 16, 0.045, 0.014, 0.3, 1.35, P('#f6f3ea'));
+      const center = disc(0.014, 0.012, C('#e3b21c'));
       for (const g of [...ring, center]) add(g, h, bx, bz);
       leaves(h, 4, 0.07, 0.03);
       break;
@@ -141,13 +154,13 @@ function bloomFor(species: FlowerSpecies, rnd: Rnd): Bloom {
       const h = 0.4 + rnd() * 0.18;
       const bx = (rnd() - 0.5) * 0.1, bz = (rnd() - 0.5) * 0.1;
       parts.push(colorize(stem(h, 0.004, bx, bz), new THREE.Color('#6d7f55')));
-      const bud = new THREE.Color('#8b78c4');
+      const bud = P('#8b78c4');
       for (let i = 0; i < 14; i++) {
         const t = 0.72 + (i / 14) * 0.28;
         const g = new THREE.IcosahedronGeometry(0.011 + rnd() * 0.004, 0);
         const a = rnd() * Math.PI * 2;
         g.translate(Math.cos(a) * 0.009 + bx * t * t, h * t, Math.sin(a) * 0.009 + bz * t * t);
-        parts.push(colorize(g, bud.clone().offsetHSL(0, 0, (rnd() - 0.5) * 0.12)));
+        parts.push(bright(colorize(g, bud.clone().offsetHSL(0, 0, (rnd() - 0.5) * 0.12))));
       }
       for (let i = 0; i < 5; i++) {
         const g = leaf(0.12, 0.012);
@@ -161,8 +174,8 @@ function bloomFor(species: FlowerSpecies, rnd: Rnd): Bloom {
       const h = 1.1 + rnd() * 0.45;
       const bx = (rnd() - 0.5) * 0.15, bz = 0.08 + rnd() * 0.08;
       parts.push(colorize(stem(h, 0.016, bx, bz), GREEN));
-      const ring = headRing(rnd, 18, 0.11, 0.045, 0.3, 1.25, new THREE.Color('#e9b51f'), 2);
-      const center = disc(0.07, 0.03, new THREE.Color('#4a2e14'));
+      const ring = headRing(rnd, 18, 0.11, 0.045, 0.3, 1.25, P('#e9b51f'), 2);
+      const center = disc(0.07, 0.03, C('#4a2e14'));
       for (const g of [...ring, center]) {
         g.rotateX(0.5); // face slightly towards the viewer / sun
         add(g, h, bx, bz);
@@ -180,8 +193,8 @@ function bloomFor(species: FlowerSpecies, rnd: Rnd): Bloom {
       const h = 0.35 + rnd() * 0.2;
       const bx = (rnd() - 0.5) * 0.12, bz = (rnd() - 0.5) * 0.12;
       parts.push(colorize(stem(h, 0.005, bx, bz), new THREE.Color('#5b7a4a')));
-      const ring = headRing(rnd, 9, 0.04, 0.026, -0.4, 0.95, new THREE.Color('#3d64c4'));
-      const center = disc(0.012, 0.014, new THREE.Color('#2b2f6e'));
+      const ring = headRing(rnd, 9, 0.04, 0.026, -0.4, 0.95, P('#3d64c4'));
+      const center = disc(0.012, 0.014, C('#2b2f6e'));
       for (const g of [...ring, center]) add(g, h, bx, bz);
       leaves(h, 3, 0.1, 0.015);
       break;
@@ -190,7 +203,7 @@ function bloomFor(species: FlowerSpecies, rnd: Rnd): Bloom {
       const h = 0.7 + rnd() * 0.3;
       const bx = (rnd() - 0.5) * 0.08, bz = (rnd() - 0.5) * 0.08;
       parts.push(colorize(stem(h, 0.008, bx, bz), GREEN));
-      const bell = new THREE.Color('#d47fb0');
+      const bell = P('#d47fb0');
       for (let i = 0; i < 12; i++) {
         const t = 0.45 + (i / 12) * 0.52;
         const s = 1 - (i / 12) * 0.6;
@@ -199,7 +212,7 @@ function bloomFor(species: FlowerSpecies, rnd: Rnd): Bloom {
         const a = i * 2.4;
         g.rotateY(a);
         g.translate(Math.sin(a) * 0.025 + bx * t * t, h * t, Math.cos(a) * 0.025 + bz * t * t);
-        parts.push(colorize(g, bell.clone().offsetHSL(0, 0, (rnd() - 0.5) * 0.1 + i * 0.008)));
+        parts.push(bright(colorize(g, bell.clone().offsetHSL(0, 0, (rnd() - 0.5) * 0.1 + i * 0.008))));
       }
       leaves(h, 5, 0.16, 0.06);
       break;
@@ -208,13 +221,30 @@ function bloomFor(species: FlowerSpecies, rnd: Rnd): Bloom {
       const h = 0.3 + rnd() * 0.15;
       const bx = (rnd() - 0.5) * 0.06, bz = (rnd() - 0.5) * 0.06;
       parts.push(colorize(stem(h, 0.007, bx, bz), GREEN));
-      const ring = headRing(rnd, 6, 0.07, 0.05, 1.4, 0.22, new THREE.Color('#e88a63'), 1);
+      const ring = headRing(rnd, 6, 0.07, 0.05, 1.4, 0.22, P('#e88a63'), 1);
       for (const g of ring) add(g, h - 0.01, bx, bz);
       for (let i = 0; i < 2; i++) {
         const g = leaf(0.2, 0.05);
         g.rotateX(-0.35);
         g.rotateY(rnd() * Math.PI * 2);
         parts.push(colorize(g, new THREE.Color('#5a7f49')));
+      }
+      break;
+    }
+    case 'moonflower': {
+      const h = 0.38 + rnd() * 0.2;
+      const bx = (rnd() - 0.5) * 0.1, bz = (rnd() - 0.5) * 0.1;
+      parts.push(colorize(stem(h, 0.006, bx, bz), new THREE.Color('#4a6e33')));
+      // wide five-lobed trumpet that opens towards the sky
+      const ring = headRing(rnd, 5, 0.07, 0.1, 1.5, 0.55, P('#f2f5ec'));
+      const throat = disc(0.016, 0.03, C('#dfe9c0'));
+      for (const g of [...ring, throat]) add(g, h, bx, bz);
+      for (let i = 0; i < 3; i++) {
+        const g = leaf(0.11, 0.09);
+        g.rotateX(-1.0 - rnd() * 0.3);
+        g.rotateY(rnd() * Math.PI * 2);
+        g.translate(0, h * (0.2 + rnd() * 0.4), 0);
+        parts.push(colorize(g, GREEN));
       }
       break;
     }
@@ -230,22 +260,61 @@ const BLOOMS_PER_CLUMP: Record<FlowerSpecies, [number, number]> = {
   cornflower: [5, 8],
   foxglove: [3, 5],
   tulip: [5, 8],
+  moonflower: [4, 6],
 };
 
-let sharedMat: THREE.MeshStandardMaterial | null = null;
-function flowerMaterial() {
-  if (!sharedMat) {
-    sharedMat = windify(
-      new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, side: THREE.DoubleSide }),
-      0.06,
-      0.5,
-    );
+type GlowMode = 'none' | 'night' | 'always' | 'crystal';
+
+/** Glow strengths, updated every frame by the world (night makes them brighter). */
+export const glowUniforms: Record<GlowMode, { value: number }> = {
+  none: { value: 0 },
+  night: { value: 0 },
+  always: { value: 0.35 },
+  crystal: { value: 0.6 },
+};
+
+const mats = new Map<GlowMode, THREE.MeshStandardMaterial>();
+function flowerMaterial(mode: GlowMode) {
+  let m = mats.get(mode);
+  if (m) return m;
+  m = windify(
+    new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: mode === 'crystal' ? 0.15 : 0.7,
+      metalness: mode === 'crystal' ? 0.25 : 0,
+      side: THREE.DoubleSide,
+    }),
+    0.06,
+    0.5,
+  );
+  if (mode !== 'none') {
+    const wind = m.onBeforeCompile;
+    m.onBeforeCompile = (sh, r) => {
+      wind.call(m, sh, r);
+      sh.uniforms.uGlow = glowUniforms[mode];
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float glow;\nvarying float vGlow;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = glow;');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform float uGlow;\nvarying float vGlow;')
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vColor.rgb * vGlow * uGlow;');
+    };
+    m.customProgramCacheKey = () => `flower-glow-${mode}`;
   }
-  return sharedMat;
+  mats.set(mode, m);
+  return m;
 }
 
-export function buildFlowerClump(species: FlowerSpecies, seed: number): THREE.Mesh {
+export function buildFlowerClump(species: FlowerSpecies, seed: number, rarity: Rarity = 'common'): THREE.Mesh {
   const rnd = mulberry32(seed);
+  pal =
+    rarity === 'rare'
+      ? { petal: new THREE.Color(RARE_COLORS[species]) }
+      : rarity === 'legendary'
+        ? { petal: new THREE.Color('#cdefff'), center: new THREE.Color('#ffffff') }
+        : {};
+  const mode: GlowMode =
+    rarity === 'legendary' ? 'crystal' : rarity === 'epic' ? 'always' : species === 'moonflower' ? 'night' : 'none';
   const [lo, hi] = BLOOMS_PER_CLUMP[species];
   const n = lo + Math.floor(rnd() * (hi - lo + 1));
   const radius = species === 'sunflower' ? 0.4 : 0.34;
@@ -264,7 +333,8 @@ export function buildFlowerClump(species: FlowerSpecies, seed: number): THREE.Me
   }
   const merged = mergeGeometries(all, false)!;
   all.forEach((g) => g.dispose());
-  const mesh = new THREE.Mesh(merged, flowerMaterial());
+  pal = {};
+  const mesh = new THREE.Mesh(merged, flowerMaterial(mode));
   mesh.castShadow = species === 'sunflower' || species === 'foxglove';
   mesh.receiveShadow = true;
   return mesh;

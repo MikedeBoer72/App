@@ -146,7 +146,7 @@ function woodMesh(parts: THREE.BufferGeometry[], tex: THREE.Texture, tint: THREE
   return mesh;
 }
 
-export function buildTree(kind: 'birch' | 'oak' | 'cherry' | 'pine', seed: number): THREE.Group {
+export function buildTree(kind: 'birch' | 'oak' | 'cherry' | 'pine' | 'golden', seed: number): THREE.Group {
   const rnd = mulberry32(seed);
   const group = new THREE.Group();
 
@@ -172,6 +172,19 @@ export function buildTree(kind: 'birch' | 'oak' | 'cherry' | 'pine', seed: numbe
     }
     group.add(woodMesh(wood, barkTexture(), '#9a8a7a'));
     group.add(leafCards(spots, needleTexture(), 'pine', 0.08, rnd, 0.03, 8));
+    return group;
+  }
+
+  if (kind === 'golden') {
+    const spec: TreeSpec = { height: 6 + rnd(), trunkR: 0.3, depth: 3, spread: 0.85, children: [3, 4], shrink: 0.62, leafStart: 2, leafSize: 0.9, leafPerBranch: 20, leafRadius: 1.3, upward: 0.2 };
+    const { wood, leaves } = grow(spec, rnd);
+    group.add(woodMesh(wood, birchBarkTexture(), '#d9c79a'));
+    const cards = leafCards(leaves, leafTexture('small'), 'golden', 0.08, rnd, 0.06, 6);
+    const lm = cards.material as THREE.MeshStandardMaterial;
+    lm.emissive.set('#6b4a00');
+    lm.metalness = 0.35;
+    lm.roughness = 0.35;
+    group.add(cards);
     return group;
   }
 

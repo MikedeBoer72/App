@@ -21,6 +21,8 @@ import {
   bestStreak,
   currentStreak,
   inventory,
+  packets,
+  discovered,
   isWon,
   store,
   summarize,
@@ -29,6 +31,7 @@ import {
   type SetEntry,
   type Token,
 } from '../data/store';
+import { RARITY_COLORS, RARITY_NAMES, RARE_COLORS, collectionKey, type Rarity } from '../data/rewards';
 
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
@@ -38,11 +41,13 @@ export function hud(s: State): string {
   const streak = currentStreak(s);
   const wins = wonDays(s).length;
   const inv = inventory(s).length;
+  const pk = packets(s).length;
   return `
-    <div class="hud-stat"><b>${streak}</b><span>day streak</span></div>
+    <div class="hud-stat"><b>${streak}</b><span>streak</span></div>
     <div class="hud-sep"></div>
-    <div class="hud-stat"><b>${wins}</b><span>days won</span></div>
-    ${inv ? `<div class="hud-sep"></div><div class="hud-stat"><b style="color:var(--gold)">${inv}</b><span>to plant</span></div>` : ''}
+    <div class="hud-stat"><b>${wins}</b><span>won</span></div>
+    ${pk ? `<div class="hud-sep"></div><button class="hud-stat hud-btn" data-open-packets><b style="color:var(--gold)">${pk}</b><span>🎁 open</span></button>` : ''}
+    ${inv ? `<div class="hud-sep"></div><div class="hud-stat"><b style="color:var(--gold)">${inv}</b><span>to place</span></div>` : ''}
   `;
 }
 
@@ -78,7 +83,7 @@ export function today(s: State, day: string): string {
           <span style="flex:1">
             <div class="task-title">${t.title}</div>
             <div class="task-hint">${t.hint}</div>
-            <div class="flower-tag"><i class="swatch" style="background:${FLOWER_COLORS[t.flower]}"></i>${done ? 'Grew' : 'Grows'} a ${FLOWER_NAMES[t.flower].toLowerCase()}</div>
+            <div class="flower-tag"><i class="swatch" style="background:${FLOWER_COLORS[t.flower]}"></i>${done ? 'Earned' : 'Earns'} a seed packet · ${FLOWER_NAMES[t.flower].toLowerCase()}</div>
           </span>
         </button>
         ${extra ? `<div style="padding:0 14px 14px 58px">${extra}</div>` : ''}
@@ -89,7 +94,7 @@ export function today(s: State, day: string): string {
   const wx = isToday ? weatherFor(s, day) : 'clear';
   const wxNote =
     wx === 'storm'
-      ? `<div class="card" style="border-color:rgba(160,175,190,.4)"><b>⛈ A storm over the garden.</b> <span class="muted">Yesterday slipped. Nothing was lost. Win today and the sky clears.</span></div>`
+      ? `<div class="card" style="border-color:rgba(160,175,190,.4)"><b>⛈ A storm over the garden.</b> <span class="muted">Yesterday nothing got done. Nothing was lost. Win today and the sky clears.</span></div>`
       : wx === 'rainbow'
         ? `<div class="card won"><b>🌈 You came back.</b> <span class="muted">The storm has passed. That is what a top seller does.</span></div>`
         : '';
@@ -291,11 +296,25 @@ export function garden(s: State): string {
   const prevW = HOUSE_LEVELS[lvl].wins;
   const pct = next ? ((wins - prevW) / (next.wins - prevW)) * 100 : 100;
   const tod = s.settings.timeOfDay;
-  const last = s.placed[s.placed.length - 1];
+  const last = [...s.placed].reverse().find((p) => p.kind !== 'flower');
+  const pk = packets(s).length;
 
   return `
     <h2>Garden</h2>
-    <p class="sub">Every task grows a flower. Every won day brings something bigger. Missed days take nothing away.</p>
+    <p class="sub">Every task earns a seed packet that plants itself. Every won day brings something bigger to place. Missed days take nothing away.</p>
+    ${
+      pk
+        ? `<div class="card packet-card">
+            <span class="packet-icon">🎁</span>
+            <span style="flex:1"><div class="task-title">${pk} seed packet${pk === 1 ? '' : 's'}</div><div class="muted">Common, rare, epic or legendary?</div></span>
+            <span class="row" style="gap:6px">
+              <button class="btn primary" data-open-packets>Open</button>
+              ${pk > 1 ? '<button class="btn ghost" data-open-all>All</button>' : ''}
+            </span>
+          </div>`
+        : ''
+    }
+    <h3>To place</h3>
     ${
       inv.length
         ? inv
@@ -311,8 +330,20 @@ export function garden(s: State): string {
         </div>`,
             )
             .join('')
-        : `<div class="card"><span class="muted">Nothing waiting to be planted. Tick off today's tasks and your flowers will appear here.</span></div>`
+        : `<div class="card"><span class="muted">Nothing to place. Win a day to earn a tree, a pond or a waterfall.</span></div>`
     }
+
+    <h3>Your story</h3>
+    <div class="card">
+      <div class="task-title">Timelapse</div>
+      <div class="muted" style="margin:4px 0 12px">Watch your garden grow from day one: every flower, storm and season.</div>
+      <div class="row">
+        <button class="btn primary" data-timelapse="play">▶ Play</button>
+        <button class="btn ghost" data-timelapse="record">Save as video</button>
+      </div>
+    </div>
+
+    ${collection(s)}
 
     <h3>Your home</h3>
     <div class="card">
@@ -353,7 +384,7 @@ export function garden(s: State): string {
     </div>
     <div class="row" style="flex-wrap:wrap">
       <button class="btn ghost" data-home>Walk to the start</button>
-      ${last ? `<button class="btn ghost" data-undo>Undo last planting</button>` : ''}
+      ${last ? `<button class="btn ghost" data-undo>Undo last placement</button>` : ''}
     </div>
 
     <h3>Backup</h3>
@@ -365,4 +396,35 @@ export function garden(s: State): string {
     </div>
     <p class="muted" style="margin-top:22px;text-align:center">Started ${prettyDate(s.startDate)}.</p>
   `;
+}
+
+// ---------- Collection book ----------
+
+const RARITIES: Rarity[] = ['common', 'rare', 'epic', 'legendary'];
+
+function collection(s: State): string {
+  const found = new Map<string, number>();
+  for (const r of discovered(s)) found.set(collectionKey(r), (found.get(collectionKey(r)) ?? 0) + 1);
+  const species = Object.keys(FLOWER_NAMES) as (keyof typeof FLOWER_NAMES)[];
+  const total = species.length * 4 + 1;
+  const have = found.size;
+  const cell = (key: string, color: string, rarity: Rarity, label: string) => {
+    const n = found.get(key) ?? 0;
+    return `<div class="coll-cell ${n ? 'got' : ''}" title="${label}" style="--rc:${RARITY_COLORS[rarity]}">
+      ${n ? `<i class="coll-dot ${rarity}" style="background:${color}"></i><span>${n}</span>` : '<span class="q">?</span>'}
+    </div>`;
+  };
+  const rows = species
+    .map((sp) => {
+      const colors: Record<Rarity, string> = { common: FLOWER_COLORS[sp], rare: RARE_COLORS[sp], epic: FLOWER_COLORS[sp], legendary: '#cdefff' };
+      return `<div class="coll-row"><span class="coll-name">${FLOWER_NAMES[sp]}</span>${RARITIES.map((r) => cell(`${sp}:${r}`, colors[r], r, `${RARITY_NAMES[r]} ${FLOWER_NAMES[sp]}`)).join('')}</div>`;
+    })
+    .join('');
+  return `
+    <h3>Collection <span class="muted" style="font-family:var(--sans);font-size:13px">${have}/${total}</span></h3>
+    <div class="card coll">
+      <div class="coll-row coll-head"><span class="coll-name"></span>${RARITIES.map((r) => `<span style="color:${RARITY_COLORS[r]}">${RARITY_NAMES[r].slice(0, 6)}</span>`).join('')}</div>
+      ${rows}
+      <div class="coll-row"><span class="coll-name">Golden tree</span>${cell('goldenTree', '#f2c14e', 'legendary', 'Golden tree')}</div>
+    </div>`;
 }

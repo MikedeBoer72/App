@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { FlowerSpecies, ItemKind } from '../data/config';
+import type { Rarity } from '../data/rewards';
 import { buildFlowerClump } from './flowers';
 import { buildBench, buildLantern } from './props';
 import { buildBoulders } from './rocks';
@@ -15,15 +16,17 @@ export interface BuiltItem {
   solid?: number;
 }
 
-export function buildItem(kind: ItemKind, seed: number, species?: FlowerSpecies): BuiltItem {
+export function buildItem(kind: ItemKind, seed: number, species?: FlowerSpecies, rarity?: Rarity): BuiltItem {
   switch (kind) {
     case 'flower':
-      return { object: buildFlowerClump(species ?? 'daisy', seed) };
+      return { object: buildFlowerClump(species ?? 'daisy', seed, rarity) };
     case 'birch':
     case 'oak':
     case 'cherry':
     case 'pine':
       return { object: buildTree(kind, seed), solid: kind === 'oak' ? 0.6 : 0.4 };
+    case 'goldenTree':
+      return { object: buildTree('golden', seed), solid: 0.6 };
     case 'bush':
       return { object: buildBush(seed), solid: 0.7 };
     case 'boulder':

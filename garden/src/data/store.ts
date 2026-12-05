@@ -12,6 +12,7 @@ import {
   tasksFor,
 } from './config';
 import { addDays, todayKey } from './dates';
+import { rollPacket, type PacketResult, type Rarity } from './rewards';
 
 export interface SetEntry {
   reps: number | null;
@@ -39,6 +40,7 @@ export interface Placed {
   rot: number;
   seed: number;
   at: number; // timestamp placed
+  rarity?: Rarity;
 }
 
 export type TimeOfDay = 'live' | 'morning' | 'day' | 'evening' | 'night';
@@ -50,6 +52,8 @@ export interface State {
   days: Record<string, DayEntry>;
   sessions: Record<string, Session>;
   placed: Placed[];
+  /** Seed-packet tokens that have been opened. */
+  opened: string[];
   settings: { timeOfDay: TimeOfDay; quality: 'high' | 'battery'; season: SeasonSetting; sound: boolean };
 }
 
@@ -62,6 +66,7 @@ function fresh(): State {
     days: {},
     sessions: {},
     placed: [],
+    opened: [],
     settings: { timeOfDay: 'live', quality: 'high', season: 'live', sound: true },
   };
 }
@@ -72,7 +77,7 @@ function load(): State {
     if (raw) {
       const s = JSON.parse(raw) as State;
       const f = fresh();
-      return { ...f, ...s, settings: { ...f.settings, ...s.settings } };
+      return { ...f, ...s, opened: s.opened ?? [], settings: { ...f.settings, ...s.settings } };
     }
   } catch {
     /* storage blocked or corrupt: start fresh */
@@ -192,10 +197,26 @@ class Store {
     });
   }
 
+  /** Open a packet; flowers arrive already planted at `spot`. */
+  openPacket(token: string, spot: { x: number; z: number } | null, res: PacketResult, seed: number) {
+    this.update((s) => {
+      if (!s.opened.includes(token)) s.opened.push(token);
+      if (res.kind === 'flower' && spot) {
+        s.placed.push({ token, kind: 'flower', species: res.species, rarity: res.rarity, x: spot.x, z: spot.z, rot: Math.random() * Math.PI * 2, seed, at: Date.now() });
+      }
+    });
+  }
+
+  /** Undo the last hand-placed item (auto-planted flowers stay). */
   undoLastPlace(): Placed | undefined {
     let removed: Placed | undefined;
     this.update((s) => {
-      removed = s.placed.pop();
+      for (let i = s.placed.length - 1; i >= 0; i--) {
+        if (s.placed[i].kind !== 'flower') {
+          removed = s.placed.splice(i, 1)[0];
+          break;
+        }
+      }
     });
     return removed;
   }
@@ -218,12 +239,16 @@ export function wonDays(s: State): string[] {
 }
 
 /**
- * Missed yesterday (after the start date)? Then today is stormy, until you
- * win today, which brings a rainbow. Nothing in the garden is ever lost.
+ * Did nothing at all yesterday (after the start date)? Then today is stormy,
+ * until you win today, which brings a rainbow. A day with at least one task
+ * done keeps the sky clear. Nothing in the garden is ever lost.
  */
 export function weatherFor(s: State, today: string): 'clear' | 'storm' | 'rainbow' {
   const y = addDays(today, -1);
-  if (y < s.startDate || isWon(s, y)) return 'clear';
+  if (y < s.startDate) return 'clear';
+  const done = s.days[y]?.done ?? {};
+  const anyDone = tasksFor(y).some((t) => done[t]);
+  if (anyDone) return 'clear';
   return isWon(s, today) ? 'rainbow' : 'storm';
 }
 
@@ -280,9 +305,38 @@ export function earnedTokens(s: State): Token[] {
   return out;
 }
 
+/** Unopened seed packets (one per ticked task). */
+export function packets(s: State): Token[] {
+  const opened = new Set([...s.opened, ...s.placed.map((p) => p.token)]);
+  return earnedTokens(s).filter((t) => t.kind === 'flower' && !opened.has(t.token));
+}
+
+/** Big items waiting to be placed by hand: won-day landmarks and golden trees. */
 export function inventory(s: State): Token[] {
   const used = new Set(s.placed.map((p) => p.token));
-  return earnedTokens(s).filter((t) => !used.has(t.token));
+  const opened = new Set(s.opened);
+  const out: Token[] = [];
+  for (const t of earnedTokens(s)) {
+    if (used.has(t.token)) continue;
+    if (t.kind !== 'flower') out.push(t);
+    else if (opened.has(t.token) && rollPacket(t.token, t.species!).kind === 'goldenTree') {
+      out.push({ token: t.token, kind: 'goldenTree', date: t.date, reason: 'Legendary seed packet' });
+    }
+  }
+  return out;
+}
+
+/** Results discovered so far, for the collection book. */
+export function discovered(s: State): PacketResult[] {
+  const opened = new Set([...s.opened, ...s.placed.map((p) => p.token)]);
+  return earnedTokens(s)
+    .filter((t) => t.kind === 'flower' && opened.has(t.token))
+    .map((t) => {
+      const placed = s.placed.find((p) => p.token === t.token);
+      // flowers planted before packets existed count as common
+      if (placed && !placed.rarity && !s.opened.includes(t.token)) return { kind: 'flower', species: t.species!, rarity: 'common' } as PacketResult;
+      return rollPacket(t.token, t.species!);
+    });
 }
 
 // ---------- Workout maths ----------
