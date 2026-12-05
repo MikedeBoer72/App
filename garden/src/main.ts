@@ -1,7 +1,10 @@
 import './ui/styles.css';
-import { LANDMARK_NAMES, FLOWER_NAMES, Split, TaskId, houseLevelFor, splitFor, tasksFor } from './data/config';
-import { addDays, prettyDate, todayKey } from './data/dates';
-import { State, inventory, isWon, store, weatherFor, wonDays } from './data/store';
+import { LANDMARK_NAMES, Split, TaskId, houseLevelFor, splitFor, tasksFor } from './data/config';
+import { addDays, prettyDate, shortDate, toKey, todayKey } from './data/dates';
+import { State, earnedTokens, inventory, isWon, packets, store, weatherFor, wonDays, type Token } from './data/store';
+import { RARITY_COLORS, RARITY_NAMES, resultBlurb, resultColor, resultName, rollPacket, type PacketResult, type Rarity } from './data/rewards';
+import { findSlot } from './data/layout';
+import type { TimelapseFrame } from './world/world';
 import { Metric, chartData, garden, groupInventory, hud, progress, today, workout, MAX_BACK_DAYS } from './ui/panels';
 import { World } from './world/world';
 import { sound } from './audio';
@@ -210,8 +213,8 @@ function celebrate(day: string) {
   el.innerHTML = `<div class="inner">
       <h1>Day won.</h1>
       <p>You did exactly what you said you would.<br>
-      ${tok ? `A <b>${LANDMARK_NAMES[tok.kind as keyof typeof LANDMARK_NAMES].toLowerCase()}</b> is ready to plant` : 'Your garden grows'}${lvlAfter > lvlBefore ? ', and <b>your house just grew</b>.' : '.'}</p>
-      <button class="btn primary block" data-go-garden>Go plant it</button>
+      ${tok ? `A <b>${LANDMARK_NAMES[tok.kind as keyof typeof LANDMARK_NAMES].toLowerCase()}</b> is ready to place` : 'Your garden grows'}${lvlAfter > lvlBefore ? ', and <b>your house just grew</b>.' : '.'}</p>
+      <button class="btn primary block" data-go-garden>Go place it</button>
       <button class="btn ghost block" style="margin-top:8px" data-close>Later</button>
     </div>`;
   el.hidden = false;
@@ -232,15 +235,305 @@ function setTask(day: string, id: TaskId, value: boolean) {
   const before = isWon(store.state, day);
   store.setTask(day, id, value);
   const after = isWon(store.state, day);
-  if (!before && after) {
-    celebrate(day);
-    sound.chime('win');
+  if (!value) return;
+  const isSale = id === 'kzbb';
+  if (isSale) {
+    world?.saleBurst();
+    sound.chime('sale');
+    toast('Two in the bag. Top seller.', 2200);
   }
-  else if (value) toast(`+1 ${FLOWER_NAMES[taskFlower(id)].toLowerCase()} to plant`);
+  const token = `f:${day}:${id}`;
+  // the sale gets its moment in the garden before the packet covers the screen
+  setTimeout(() => {
+    queue(() => revealPacket([token]));
+    if (!before && after) {
+      queue(() => {
+        celebrate(day);
+        sound.chime('win');
+      });
+    }
+  }, isSale ? 1700 : 0);
 }
 
-function taskFlower(id: TaskId) {
-  return ({ workout: 'poppy', clean: 'daisy', coffee: 'lavender', kzbb: 'sunflower', jumbo: 'cornflower', reflect: 'foxglove', walk: 'tulip' } as const)[id];
+// ---------- Overlay queue (packet reveals, celebrations) ----------
+
+const overlayQueue: (() => void)[] = [];
+let overlayBusy = false;
+function queue(fn: () => void) {
+  overlayQueue.push(fn);
+  if (!overlayBusy) nextOverlay();
+}
+function nextOverlay() {
+  const fn = overlayQueue.shift();
+  overlayBusy = !!fn;
+  fn?.();
+}
+// the celebration closes through its own buttons
+const celebrateObserver = new MutationObserver(() => {
+  if ($('celebrate').hidden && $('reveal').hidden && overlayBusy) nextOverlay();
+});
+celebrateObserver.observe($('celebrate'), { attributes: true, attributeFilter: ['hidden'] });
+
+// ---------- Seed packets ----------
+
+function openToken(t: Token): { res: PacketResult; spot: { x: number; z: number } | null } {
+  const res = rollPacket(t.token, t.species!);
+  const spot = res.kind === 'flower' ? findSlot(store.state.placed) : null;
+  store.openPacket(t.token, spot, res, Math.floor(Math.random() * 1e9));
+  return { res, spot };
+}
+
+function revealPacket(tokens: string[]) {
+  const pending = packets(store.state).filter((t) => tokens.includes(t.token));
+  const el = $('reveal');
+  if (!pending.length) {
+    el.hidden = true;
+    return nextOverlay();
+  }
+  const t = pending[0];
+  const rest = tokens.filter((x) => x !== t.token);
+  el.innerHTML = `
+    <div class="packet" data-tear>
+      <div class="packet-top"></div>
+      <div class="packet-body">
+        <div class="packet-art">🌱</div>
+        <div class="packet-label">Seed packet</div>
+        <div class="packet-sub">${t.reason}</div>
+      </div>
+    </div>
+    <p class="reveal-hint">Tap to open</p>`;
+  el.hidden = false;
+  el.onclick = (e) => {
+    if (!(e.target as HTMLElement).closest('[data-tear]')) return;
+    el.onclick = null;
+    sound.unlock();
+    sound.chime('tear');
+    el.querySelector('.packet')!.classList.add('torn');
+    setTimeout(() => {
+      const { res, spot } = openToken(t);
+      showResult(res, spot, rest);
+    }, 450);
+  };
+}
+
+function showResult(res: PacketResult, spot: { x: number; z: number } | null, rest: string[]) {
+  const el = $('reveal');
+  const rc = RARITY_COLORS[res.rarity];
+  const more = packets(store.state).filter((x) => rest.includes(x.token)).length;
+  el.innerHTML = `
+    <div class="result ${res.rarity}" style="--rc:${rc}">
+      <div class="burst"></div>
+      <div class="result-orb" style="background:${resultColor(res)}"></div>
+      <div class="result-rarity">${RARITY_NAMES[res.rarity]}</div>
+      <h1>${resultName(res)}</h1>
+      <p>${resultBlurb(res)}</p>
+      <div class="result-actions">
+        ${spot ? '<button class="btn ghost" data-see>See it</button>' : '<button class="btn ghost" data-place-golden>Place it</button>'}
+        <button class="btn primary" data-next>${more ? `Next (${more})` : 'Done'}</button>
+      </div>
+    </div>`;
+  sound.chime(res.rarity);
+  el.onclick = (e) => {
+    const b = e.target as HTMLElement;
+    if (b.closest('[data-next]')) {
+      if (more) revealPacket(rest);
+      else closeReveal();
+    } else if (b.closest('[data-see]') && spot) {
+      closeReveal();
+      world?.focusOn(spot.x, spot.z);
+      syncViewButton();
+      setSheet('peek');
+    } else if (b.closest('[data-place-golden]')) {
+      closeReveal();
+      beginPlant('goldenTree');
+    }
+  };
+}
+
+function closeReveal() {
+  const el = $('reveal');
+  el.hidden = true;
+  el.onclick = null;
+  nextOverlay();
+}
+
+function openAll() {
+  const list = packets(store.state);
+  if (!list.length) return;
+  const counts: Record<Rarity, number> = { common: 0, rare: 0, epic: 0, legendary: 0 };
+  const special: PacketResult[] = [];
+  let golden = false;
+  for (const t of list) {
+    const { res } = openToken(t);
+    counts[res.rarity]++;
+    if (res.rarity !== 'common') special.push(res);
+    if (res.kind === 'goldenTree') golden = true;
+  }
+  const best: Rarity = counts.legendary ? 'legendary' : counts.epic ? 'epic' : counts.rare ? 'rare' : 'common';
+  const el = $('reveal');
+  el.innerHTML = `
+    <div class="result ${best}" style="--rc:${RARITY_COLORS[best]}">
+      <div class="burst"></div>
+      <div class="result-rarity">${list.length} packets opened</div>
+      <h1>Your garden grows</h1>
+      <div class="tally">
+        ${(['legendary', 'epic', 'rare', 'common'] as Rarity[])
+          .filter((r) => counts[r])
+          .map((r) => `<div><b style="color:${RARITY_COLORS[r]}">${counts[r]}</b><span>${RARITY_NAMES[r]}</span></div>`)
+          .join('')}
+      </div>
+      ${special.length ? `<p>${special.slice(0, 6).map((r) => resultName(r)).join(' · ')}${special.length > 6 ? ' …' : ''}</p>` : '<p>All common this time. Steady wins.</p>'}
+      <div class="result-actions">
+        ${golden ? '<button class="btn ghost" data-place-golden>Place golden tree</button>' : ''}
+        <button class="btn primary" data-next>Done</button>
+      </div>
+    </div>`;
+  el.hidden = false;
+  overlayBusy = true;
+  sound.unlock();
+  sound.chime(best);
+  el.onclick = (e) => {
+    const b = e.target as HTMLElement;
+    if (b.closest('[data-next]')) closeReveal();
+    else if (b.closest('[data-place-golden]')) {
+      closeReveal();
+      beginPlant('goldenTree');
+    }
+  };
+}
+
+function openPacketsUI() {
+  const list = packets(store.state).map((t) => t.token);
+  if (list.length) queue(() => revealPacket(list));
+}
+
+$('hud-status').addEventListener('click', (e) => {
+  if ((e.target as HTMLElement).closest('[data-open-packets]')) openPacketsUI();
+});
+
+// ---------- Timelapse ----------
+
+let recorder: { rec: MediaRecorder; chunks: Blob[]; canvas: HTMLCanvasElement; mime: string } | null = null;
+let tlLabel = '';
+
+function timelapseFrames(): TimelapseFrame[] {
+  const s = store.state;
+  const earnedOn = new Map(earnedTokens(s).map((t) => [t.token, t.date]));
+  const items = s.placed.map((p) => ({ token: p.token, date: earnedOn.get(p.token) ?? toKey(new Date(p.at)) }));
+  const frames: TimelapseFrame[] = [];
+  const won = wonDays(s);
+  let d = s.startDate;
+  const end = todayKey();
+  let i = 0;
+  while (d <= end && i < 3000) {
+    const date = d;
+    frames.push({
+      date,
+      label: `Day ${i + 1}`,
+      tokens: new Set(items.filter((x) => x.date <= date).map((x) => x.token)),
+      houseLevel: houseLevelFor(won.filter((k) => k <= date).length),
+      season: seasonFor(new Date(date + 'T12:00')),
+      weather: weatherFor(s, date),
+    });
+    d = addDays(d, 1);
+    i++;
+  }
+  return frames;
+}
+
+function playTimelapse(record: boolean) {
+  if (!world || world.playingTimelapse) return;
+  const frames = timelapseFrames();
+  setSheet('hidden');
+  document.body.classList.add('cinema');
+  $('tl').hidden = false;
+  if (record) startRecording();
+  world.playTimelapse(
+    frames,
+    (f) => {
+      tlLabel = `${f.label} · ${shortDate(f.date)}`;
+      $('tl-label').textContent = f.label;
+      $('tl-sub').textContent = `${prettyDate(f.date)}${f.weather === 'storm' ? ' · storm' : f.weather === 'rainbow' ? ' · rainbow' : ''}`;
+    },
+    () => {
+      $('tl').hidden = true;
+      document.body.classList.remove('cinema');
+      world!.setSeason(seasonNow());
+      world!.setWeather(weatherNow(), store.state.settings.timeOfDay, true);
+      world!.setHouseLevel(houseLevelFor(wonDays(store.state).length));
+      setSheet('peek');
+      if (recorder) stopRecording();
+    },
+  );
+}
+
+$('tl-stop').addEventListener('click', () => world?.stopTimelapse());
+
+function startRecording() {
+  const MR = (window as unknown as { MediaRecorder?: typeof MediaRecorder }).MediaRecorder;
+  const mime = MR && ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find((m) => MR.isTypeSupported(m));
+  if (!MR || !mime || !world) {
+    toast('This browser cannot record video. Enjoy the show!');
+    return;
+  }
+  const src = world.renderer.domElement;
+  const canvas = document.createElement('canvas');
+  const w = 720;
+  const h = Math.round((w * src.height) / src.width / 2) * 2;
+  canvas.width = w;
+  canvas.height = h;
+  const g = canvas.getContext('2d')!;
+  world.onAfterRender = () => {
+    g.drawImage(src, 0, 0, w, h);
+    g.fillStyle = 'rgba(0,0,0,0.25)';
+    g.fillRect(0, 0, w, 120);
+    g.fillStyle = '#f3efe4';
+    g.textAlign = 'center';
+    g.font = '600 44px ui-serif, Georgia, serif';
+    g.fillText(tlLabel, w / 2, 70);
+    g.font = '400 22px -apple-system, system-ui, sans-serif';
+    g.fillStyle = 'rgba(243,239,228,0.7)';
+    g.fillText('Bloom Garden', w / 2, h - 30);
+  };
+  const rec = new MR(canvas.captureStream(30), { mimeType: mime, videoBitsPerSecond: 6_000_000 });
+  recorder = { rec, chunks: [], canvas, mime };
+  rec.ondataavailable = (e) => e.data.size && recorder?.chunks.push(e.data);
+  rec.start(500);
+}
+
+function stopRecording() {
+  if (!recorder || !world) return;
+  const r = recorder;
+  world.onAfterRender = undefined;
+  r.rec.onstop = () => {
+    recorder = null;
+    const type = r.mime.split(';')[0];
+    const blob = new Blob(r.chunks, { type });
+    const name = `my-garden-${todayKey()}.${type === 'video/mp4' ? 'mp4' : 'webm'}`;
+    const file = new File([blob], name, { type });
+    const nav = navigator as Navigator & { canShare?: (d: unknown) => boolean };
+    if (nav.canShare?.({ files: [file] })) {
+      // iOS needs a fresh tap to open the share sheet
+      queue(() => {
+        const el = $('reveal');
+        el.innerHTML = `<div class="result common"><div class="result-rarity">Video ready</div><h1>Your story</h1><p>Save it to Photos or send it to someone who should see it.</p>
+          <div class="result-actions"><button class="btn ghost" data-next>Close</button><button class="btn primary" data-share>Save / share</button></div></div>`;
+        el.hidden = false;
+        el.onclick = (e) => {
+          const b = e.target as HTMLElement;
+          if (b.closest('[data-share]')) nav.share({ files: [file], title: 'My garden' }).catch(() => {});
+          if (b.closest('[data-share],[data-next]')) closeReveal();
+        };
+      });
+      return;
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  };
+  r.rec.stop();
 }
 
 const panel = $('panel');
@@ -310,6 +603,10 @@ panel.addEventListener('click', (e) => {
   }
   const plant = q('[data-plant]');
   if (plant) return beginPlant(plant.dataset.plant!);
+  if (q('[data-open-all]')) return openAll();
+  if (q('[data-open-packets]')) return openPacketsUI();
+  const tlb = q('[data-timelapse]');
+  if (tlb) return playTimelapse(tlb.dataset.timelapse === 'record');
   const season = q('[data-season]');
   if (season) {
     store.update((s) => (s.settings.season = season.dataset.season as State['settings']['season']));
@@ -475,8 +772,11 @@ async function importBackup(f?: File) {
 
 // ---------- Store → world + UI ----------
 
+const sleepNights = (s: State) => Object.values(s.days).filter((d) => d.done.sleep).length;
+
 store.subscribe((s) => {
   world?.sync(s.placed);
+  world?.setFireflies(sleepNights(s) ? 8 + sleepNights(s) * 3 : 0);
   if (world && world.weather !== weatherNow()) world.setWeather(weatherNow(), s.settings.timeOfDay);
   world?.setHouseLevel(houseLevelFor(wonDays(s).length));
   render();
@@ -495,6 +795,7 @@ setInterval(() => {
 }, 30_000);
 
 render(true);
+world?.setFireflies(sleepNights(store.state) ? 8 + sleepNights(store.state) * 3 : 0);
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});

@@ -277,11 +277,41 @@ class Soundscape {
     }
   }
 
+  /** Paper tearing for opening a seed packet. */
+  private tear() {
+    const ctx = this.ctx!;
+    const t0 = ctx.currentTime + 0.01;
+    const src = ctx.createBufferSource();
+    src.buffer = this.white;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(1800, t0);
+    bp.frequency.linearRampToValueAtTime(4200, t0 + 0.25);
+    bp.Q.value = 1.2;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    for (let i = 0; i < 9; i++) g.gain.setValueAtTime(0.08 + Math.random() * 0.12, t0 + i * 0.028);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.3);
+    src.connect(bp).connect(g).connect(this.master);
+    src.start(t0, Math.random());
+    src.stop(t0 + 0.35);
+  }
+
   /** Soft bell: 'plant' is a single tone, 'win' a rising arpeggio. */
-  chime(kind: 'plant' | 'win') {
+  chime(kind: 'plant' | 'win' | 'common' | 'rare' | 'epic' | 'legendary' | 'sale' | 'tear') {
     const ctx = this.ctx;
     if (!ctx || ctx.state !== 'running') return;
-    const notes = kind === 'win' ? [523.25, 659.25, 783.99, 1046.5] : [783.99 + Math.random() * 200];
+    if (kind === 'tear') return this.tear();
+    const NOTES: Record<string, number[]> = {
+      plant: [783.99 + Math.random() * 200],
+      win: [523.25, 659.25, 783.99, 1046.5],
+      common: [659.25, 987.77],
+      rare: [587.33, 739.99, 880, 1174.66],
+      epic: [523.25, 659.25, 830.61, 1046.5, 1318.51],
+      legendary: [392, 523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98, 2093],
+      sale: [783.99, 987.77, 1174.66, 1567.98, 1975.53],
+    };
+    const notes = NOTES[kind];
     const delay = ctx.createDelay();
     delay.delayTime.value = 0.28;
     const fb = ctx.createGain();
@@ -292,7 +322,7 @@ class Soundscape {
     out.connect(this.master);
     delay.connect(out);
     notes.forEach((f, i) => {
-      const t = ctx.currentTime + 0.02 + i * 0.16;
+      const t = ctx.currentTime + 0.02 + i * (kind === 'legendary' ? 0.11 : kind === 'sale' ? 0.07 : 0.16);
       for (const [mult, amp] of [[1, 1], [2.76, 0.25], [5.4, 0.08]]) {
         const o = ctx.createOscillator();
         o.frequency.value = f * mult;

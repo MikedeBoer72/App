@@ -14,6 +14,16 @@ import { waterUniforms } from './water';
 import { windUniforms } from './wind';
 import { applySeason, currentSeason, unregisterFoliage, type Season } from './seasons';
 import { Clouds, FallingFoliage, Precip, Rainbow, type Weather } from './weather';
+import { glowUniforms } from './flowers';
+
+export interface TimelapseFrame {
+  date: string;
+  label: string;
+  tokens: Set<string>;
+  houseLevel: number;
+  season: Season;
+  weather: Weather;
+}
 
 const EYE = 1.65;
 const POSE_KEY = 'bloom-garden/pose';
@@ -74,6 +84,34 @@ export class World {
   private flash = 0;
   /** Called when lightning strikes, with a 0..1 closeness. */
   onLightning?: (closeness: number) => void;
+  /** Called after every rendered frame (used for video recording). */
+  onAfterRender?: () => void;
+
+  // tap-to-walk
+  private walkTarget: THREE.Vector3 | null = null;
+  private targetRing: THREE.Mesh;
+
+  // fireflies
+  private fireflies: THREE.Points;
+  private fireflySeeds: Float32Array;
+  private fireflyAnchors: THREE.Vector3[] = [];
+  private fireflyCount = 0;
+
+  // golden sale light
+  private goldFlash = 0;
+
+  // timelapse
+  private tl: {
+    frames: TimelapseFrame[];
+    i: number;
+    clock: number;
+    per: number;
+    angle: number;
+    center: THREE.Vector3;
+    radius: number;
+    onFrame: (f: TimelapseFrame, i: number) => void;
+    onDone: () => void;
+  } | null = null;
 
   constructor(private container: HTMLElement, opts: WorldOptions) {
     const high = opts.quality === 'high';
@@ -113,6 +151,27 @@ export class World {
     this.falling = new FallingFoliage(this.scene);
     this.rainbow = new Rainbow(this.scene);
     this.setSeason(this.season);
+
+    this.targetRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.22, 0.3, 32),
+      new THREE.MeshBasicMaterial({ color: '#fff7df', transparent: true, opacity: 0.7, depthWrite: false }),
+    );
+    this.targetRing.rotation.x = -Math.PI / 2;
+    this.targetRing.visible = false;
+    this.scene.add(this.targetRing);
+
+    const FF = 90;
+    const fg = new THREE.BufferGeometry();
+    fg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(FF * 3), 3));
+    fg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(FF * 3), 3));
+    this.fireflySeeds = new Float32Array(FF * 4).map(() => Math.random());
+    this.fireflies = new THREE.Points(
+      fg,
+      new THREE.PointsMaterial({ map: glowTexture(), size: 0.22, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
+    );
+    this.fireflies.frustumCulled = false;
+    this.fireflies.visible = false;
+    this.scene.add(this.fireflies);
 
     this.restorePose();
     this.bindInput();
@@ -199,7 +258,7 @@ export class World {
     const fresh = this.items.size > 0 || placed.length === 0; // only animate after first load
     for (const p of placed) {
       if (this.items.has(p.token)) continue;
-      const built = buildItem(p.kind, p.seed, p.species);
+      const built = buildItem(p.kind, p.seed, p.species, p.rarity);
       built.object.position.set(p.x, groundY(p.x, p.z), p.z);
       built.object.rotation.y = p.rot;
       this.scene.add(built.object);
@@ -278,6 +337,96 @@ export class World {
   toggleOverview(on?: boolean) {
     const overview = on ?? this.mode === 'walk';
     this.mode = overview ? 'overview' : 'walk';
+  }
+
+  /** How many fireflies light up the evening (grows with nights you slept on time). */
+  setFireflies(n: number) {
+    this.fireflyCount = Math.max(0, Math.min(90, Math.round(n)));
+  }
+
+  /** Golden light and petals over the sunflowers when a sale day is in. */
+  saleBurst() {
+    this.goldFlash = 1;
+    const at = this.mode === 'walk' ? this.camPos : this.camTarget;
+    const suns = [...this.items.values()]
+      .filter((l) => l.placed.species === 'sunflower')
+      .map((l) => l.built.object.position)
+      .sort((a, b) => a.distanceToSquared(at) - b.distanceToSquared(at))
+      .slice(0, 10);
+    for (const p of suns) this.sparkle(p.clone().setY(p.y + 1.3), 30, '#ffd36a', 0.2);
+    const f = this.forward();
+    const front = this.mode === 'walk' ? this.camPos.clone().addScaledVector(f, 3).setY(this.camPos.y + 0.2) : this.camTarget.clone().setY(this.camTarget.y + 2);
+    this.sparkle(front, 120, '#ffcf55', 0.22);
+  }
+
+  /** Bird's-eye view centred on a spot (e.g. a freshly planted flower). */
+  focusOn(x: number, z: number) {
+    this.mode = 'overview';
+    this.pos.set(x, 0, z);
+    this.overviewZoom = 12;
+    this.walkTarget = null;
+  }
+
+  get playingTimelapse() {
+    return !!this.tl;
+  }
+
+  playTimelapse(frames: TimelapseFrame[], onFrame: (f: TimelapseFrame, i: number) => void, onDone: () => void) {
+    if (!frames.length) return onDone();
+    this.cancelPlacing();
+    this.walkTarget = null;
+    // frame the whole garden
+    const pts = [...this.items.values()].map((l) => l.built.object.position);
+    pts.push(HOUSE_POS.clone());
+    const center = pts.reduce((a, p) => a.add(p), new THREE.Vector3()).multiplyScalar(1 / pts.length);
+    const radius = Math.max(16, ...pts.map((p) => p.distanceTo(center))) + 10;
+    const per = Math.min(1.1, Math.max(0.22, 26 / frames.length));
+    this.tl = { frames, i: -1, clock: per, per, angle: 0.6, center, radius, onFrame, onDone };
+    for (const l of this.items.values()) l.built.object.visible = false;
+  }
+
+  stopTimelapse() {
+    if (!this.tl) return;
+    const done = this.tl.onDone;
+    this.tl = null;
+    for (const l of this.items.values()) {
+      l.built.object.visible = true;
+      l.built.object.scale.setScalar(1);
+    }
+    done();
+  }
+
+  private stepTimelapse(dt: number) {
+    const tl = this.tl!;
+    tl.clock += dt;
+    tl.angle += dt * 0.12;
+    if (tl.clock >= tl.per) {
+      tl.clock = 0;
+      tl.i++;
+      if (tl.i >= tl.frames.length) {
+        // hold the final frame for a moment, then finish
+        if (tl.i > tl.frames.length + Math.ceil(2 / tl.per)) return this.stopTimelapse();
+        return;
+      }
+      const f = tl.frames[tl.i];
+      const now = this.clock.getElapsed();
+      for (const l of this.items.values()) {
+        const show = f.tokens.has(l.placed.token);
+        if (show && !l.built.object.visible) {
+          l.built.object.visible = true;
+          l.born = now;
+          l.built.object.scale.setScalar(0.001);
+        } else if (!show) l.built.object.visible = false;
+      }
+      if (f.season !== this.season) this.setSeason(f.season);
+      this.setHouseLevel(f.houseLevel);
+      if (f.weather !== this.weather) {
+        this.weather = f.weather;
+        this.env.apply(this.env.current ?? 'day', f.weather === 'storm');
+        this.precip.set(f.weather === 'storm' ? 'rain' : this.season === 'winter' ? 'snow' : 'none');
+      }
+      tl.onFrame(f, tl.i);
+    }
   }
 
   /** Walk back to the start sign. */
@@ -400,12 +549,16 @@ export class World {
 
   private raycaster = new THREE.Raycaster();
   private tap(x: number, y: number) {
-    if (!this.placing) return;
+    if (this.tl) return;
     const rect = this.renderer.domElement.getBoundingClientRect();
     const ndc = new THREE.Vector2(((x - rect.left) / rect.width) * 2 - 1, -((y - rect.top) / rect.height) * 2 + 1);
     this.raycaster.setFromCamera(ndc, this.camera);
     const hit = this.raycaster.intersectObject(this.ground.mesh, false)[0];
-    if (hit) this.setGhostAt(hit.point.x, hit.point.z);
+    if (!hit) return;
+    if (this.placing) return this.setGhostAt(hit.point.x, hit.point.z);
+    this.walkTarget = new THREE.Vector3(hit.point.x, 0, hit.point.z);
+    this.targetRing.position.set(hit.point.x, groundY(hit.point.x, hit.point.z) + 0.03, hit.point.z);
+    this.targetRing.visible = this.mode === 'walk';
   }
 
   private resize() {
@@ -472,6 +625,11 @@ export class World {
       }
     }
     this.falling.setEmitters(emitters);
+    this.fireflyAnchors = [];
+    for (const live of this.items.values()) {
+      if (live.placed.species === 'moonflower') this.fireflyAnchors.push(live.built.object.position.clone());
+    }
+    if (this.fireflyAnchors.length > 12) this.fireflyAnchors = this.fireflyAnchors.filter((_, i) => i % Math.ceil(this.fireflyAnchors.length / 12) === 0);
     this.flowerSpots = [];
     for (const live of this.items.values()) {
       if (live.placed.kind === 'flower' || live.placed.kind === 'bush' || live.placed.kind === 'cherry') {
@@ -490,7 +648,7 @@ export class World {
 
   // sparkles when something new grows
   private sparks: { pts: THREE.Points; vel: Float32Array; born: number }[] = [];
-  private sparkle(at: THREE.Vector3, n: number) {
+  private sparkle(at: THREE.Vector3, n: number, color = '#ffe7a8', size = 0.16) {
     const g = new THREE.BufferGeometry();
     const p = new Float32Array(n * 3);
     const v = new Float32Array(n * 3);
@@ -503,7 +661,7 @@ export class World {
     g.setAttribute('position', new THREE.BufferAttribute(p, 3));
     const pts = new THREE.Points(
       g,
-      new THREE.PointsMaterial({ map: glowTexture(), color: '#ffe7a8', size: 0.16, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
+      new THREE.PointsMaterial({ map: glowTexture(), color, size, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
     );
     pts.frustumCulled = false;
     this.scene.add(pts);
@@ -551,6 +709,29 @@ export class World {
     if (this.keys.has('arrowleft')) this.yaw += dt * 1.8;
     if (this.keys.has('arrowright')) this.yaw -= dt * 1.8;
     if (mv.lengthSq() > 1) mv.normalize();
+    if (mv.lengthSq() > 0.0001 || this.tl) {
+      this.walkTarget = null;
+    } else if (this.walkTarget) {
+      const dx = this.walkTarget.x - this.pos.x;
+      const dz = this.walkTarget.z - this.pos.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist < 0.35) {
+        this.walkTarget = null;
+      } else if (this.mode === 'overview') {
+        const kk = 1 - Math.exp(-dt * 3);
+        this.pos.x += dx * kk;
+        this.pos.z += dz * kk;
+        if (dist < 0.5) this.walkTarget = null;
+      } else {
+        // turn smoothly towards the target, then walk
+        const want = Math.atan2(-dx, -dz);
+        let dyaw = want - this.yaw;
+        dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
+        this.yaw += dyaw * Math.min(1, dt * 6);
+        mv.set(0, Math.min(1, dist / 1.2) * (Math.abs(dyaw) < 1.2 ? 1 : 0.2) * (dist > 15 ? 1.8 : 1));
+      }
+    }
+    this.targetRing.visible = !!this.walkTarget && this.mode === 'walk';
     const speed = this.mode === 'overview' ? 9 : this.keys.has('shift') ? 5.5 : 2.6;
     if (mv.lengthSq() > 0.0001) {
       const f = this.forward();
@@ -585,14 +766,22 @@ export class World {
       desiredTarget = new THREE.Vector3(this.pos.x, groundY(this.pos.x, this.pos.z), this.pos.z);
       desiredPos = desiredTarget.clone().addScaledVector(f, -z * 0.75).setY(desiredTarget.y + z * 0.85);
     }
-    const k = 1 - Math.exp(-dt * (this.mode === 'walk' ? 30 : 4));
+    if (this.tl) {
+      this.stepTimelapse(dt);
+      if (this.tl) {
+        const tl = this.tl;
+        desiredTarget = tl.center.clone().setY(1);
+        desiredPos = tl.center.clone().add(new THREE.Vector3(Math.sin(tl.angle) * tl.radius, tl.radius * 0.62, Math.cos(tl.angle) * tl.radius));
+      }
+    }
+    const k = 1 - Math.exp(-dt * (this.tl ? 2.5 : this.mode === 'walk' ? 30 : 4));
     this.camPos.lerp(desiredPos, k);
     this.camTarget.lerp(desiredTarget, k);
     this.camera.position.copy(this.camPos);
     this.camera.lookAt(this.camTarget);
 
     // --- world follows viewer ---
-    const focus = this.mode === 'walk' ? this.camPos : this.camTarget;
+    const focus = this.mode === 'walk' && !this.tl ? this.camPos : this.camTarget;
     this.ground.follow(focus);
     this.env.follow(focus);
     const night = this.env.night;
@@ -637,6 +826,38 @@ export class World {
       cu.uFlash.value = 0;
     }
     for (const m of glowMaterials) m.opacity = night * 0.9;
+    glowUniforms.night.value = night * 1.3;
+    glowUniforms.always.value = 0.22 + night * 0.9;
+    glowUniforms.crystal.value = 0.4 + night * 1.0;
+
+    // fireflies at dusk and night
+    const dusk = this.env.current === 'evening' || this.env.current === 'night';
+    this.fireflies.visible = dusk && this.fireflyCount > 0 && this.weather !== 'storm';
+    if (this.fireflies.visible) {
+      const fp = this.fireflies.geometry.attributes.position as THREE.BufferAttribute;
+      const fc = this.fireflies.geometry.attributes.color as THREE.BufferAttribute;
+      const S = this.fireflySeeds;
+      const anchors = this.fireflyAnchors.length ? this.fireflyAnchors : [new THREE.Vector3(0, 0, -1)];
+      for (let i = 0; i < fp.count; i++) {
+        const a = anchors[i % anchors.length];
+        const r = 1.2 + S[i * 4] * 3.5;
+        const ang = S[i * 4 + 1] * 6.283 + t * (0.15 + S[i * 4 + 2] * 0.25);
+        const x = a.x + Math.cos(ang) * r + Math.sin(t * 0.7 + i) * 0.4;
+        const z = a.z + Math.sin(ang * 1.3) * r;
+        const y = groundY(x, z) + 0.4 + S[i * 4 + 3] * 1.4 + Math.sin(t * 1.1 + i * 2.1) * 0.25;
+        fp.setXYZ(i, x, y, z);
+        const blink = i < this.fireflyCount ? Math.max(0, Math.sin(t * (1.2 + S[i * 4 + 2]) + i * 7.1)) ** 3 : 0;
+        fc.setXYZ(i, 1.0 * blink, 0.85 * blink, 0.35 * blink);
+      }
+      fp.needsUpdate = true;
+      fc.needsUpdate = true;
+    }
+
+    if (this.goldFlash > 0) {
+      this.env.hemi.intensity = this.env.baseHemi * (1 + this.goldFlash * 1.2);
+      this.goldFlash = Math.max(0, this.goldFlash - dt * 0.6);
+      if (this.goldFlash === 0) this.env.hemi.intensity = this.env.baseHemi;
+    }
     if (focus.distanceToSquared(this.lastHoleRefresh) > 25) {
       this.lastHoleRefresh.copy(focus);
       this.refreshHoles();
@@ -706,5 +927,6 @@ export class World {
     }
 
     this.renderer.render(this.scene, this.camera);
+    this.onAfterRender?.();
   };
 }

@@ -13,7 +13,7 @@ export function seasonFor(d = new Date()): Season {
   return 'winter';
 }
 
-export type FoliageRole = 'birch' | 'oak' | 'cherry' | 'pine' | 'bush' | 'bushBloom';
+export type FoliageRole = 'birch' | 'oak' | 'cherry' | 'pine' | 'bush' | 'bushBloom' | 'golden';
 
 interface Look {
   color: string;
@@ -50,6 +50,12 @@ const FOLIAGE: Record<FoliageRole, Record<Season, Look>> = {
     summer: { color: '#466a2d', visible: true },
     autumn: { color: '#8d6a2b', visible: true },
     winter: { color: '#6a7560', visible: true },
+  },
+  golden: {
+    spring: { color: '#f2c14e', visible: true },
+    summer: { color: '#f2c14e', visible: true },
+    autumn: { color: '#f5b83a', visible: true },
+    winter: { color: '#f2c97a', visible: true },
   },
   bushBloom: {
     spring: { color: '#f6f1df', visible: true },
