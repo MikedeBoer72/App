@@ -2,6 +2,7 @@
 
 import {
   ALL_EXERCISES,
+  AUTO_PLACED,
   ItemKind,
   LandmarkKind,
   Split,
@@ -13,6 +14,7 @@ import {
 } from './config';
 import { addDays, todayKey } from './dates';
 import { rollPacket, type PacketResult, type Rarity } from './rewards';
+import { TBA_SLOTS, challengeRewards, kzbbDaily } from './challenge';
 
 export interface SetEntry {
   reps: number | null;
@@ -29,6 +31,10 @@ export interface Session {
 export interface DayEntry {
   done: Partial<Record<TaskId, boolean>>;
   reflection?: string;
+  /** KZBB sales closed that day */
+  kzbb?: number;
+  /** urgent callback slots filled, one per morning slot */
+  tba?: boolean[];
 }
 
 export interface Placed {
@@ -135,6 +141,23 @@ class Store {
     });
   }
 
+  /** Set the KZBB count; the task ticks itself once the day's target is reached. */
+  setKzbb(key: string, n: number) {
+    this.update((s) => {
+      const d = (s.days[key] ??= { done: {} });
+      d.kzbb = Math.max(0, Math.min(99, n));
+      d.done.kzbb = d.kzbb >= kzbbDaily(key);
+    });
+  }
+
+  toggleTba(key: string, i: number) {
+    this.update((s) => {
+      const d = (s.days[key] ??= { done: {} });
+      const arr = (d.tba ??= TBA_SLOTS.map(() => false));
+      arr[i] = !arr[i];
+    });
+  }
+
   setReflection(key: string, text: string) {
     this.update((s) => {
       const d = (s.days[key] ??= { done: {} });
@@ -212,7 +235,7 @@ class Store {
     let removed: Placed | undefined;
     this.update((s) => {
       for (let i = s.placed.length - 1; i >= 0; i--) {
-        if (s.placed[i].kind !== 'flower') {
+        if (!AUTO_PLACED.includes(s.placed[i].kind)) {
           removed = s.placed.splice(i, 1)[0];
           break;
         }
@@ -302,7 +325,8 @@ export function earnedTokens(s: State): Token[] {
       out.push({ token: `w:${winCount}`, kind, date: k, reason: `Won day #${winCount}` });
     }
   }
-  return out;
+  for (const r of challengeRewards(s)) out.push(r);
+  return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 }
 
 /** Unopened seed packets (one per ticked task). */
@@ -318,12 +342,18 @@ export function inventory(s: State): Token[] {
   const out: Token[] = [];
   for (const t of earnedTokens(s)) {
     if (used.has(t.token)) continue;
-    if (t.kind !== 'flower') out.push(t);
+    if (!AUTO_PLACED.includes(t.kind)) out.push(t);
     else if (opened.has(t.token) && rollPacket(t.token, t.species!).kind === 'goldenTree') {
       out.push({ token: t.token, kind: 'goldenTree', date: t.date, reason: 'Legendary seed packet' });
     }
   }
   return out;
+}
+
+/** Challenge items that place themselves (beehives, birdhouses) and are not in the garden yet. */
+export function autoPending(s: State): Token[] {
+  const used = new Set(s.placed.map((p) => p.token));
+  return earnedTokens(s).filter((t) => t.kind !== 'flower' && AUTO_PLACED.includes(t.kind) && !used.has(t.token));
 }
 
 /** Results discovered so far, for the collection book. */

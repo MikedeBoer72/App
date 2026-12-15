@@ -1,9 +1,10 @@
 import './ui/styles.css';
 import { LANDMARK_NAMES, Split, TaskId, houseLevelFor, splitFor, tasksFor } from './data/config';
 import { addDays, prettyDate, shortDate, toKey, todayKey } from './data/dates';
-import { State, earnedTokens, inventory, isWon, packets, store, weatherFor, wonDays, type Token } from './data/store';
+import { State, autoPending, earnedTokens, inventory, isWon, packets, store, weatherFor, wonDays, type Token } from './data/store';
 import { RARITY_COLORS, RARITY_NAMES, resultBlurb, resultColor, resultName, rollPacket, type PacketResult, type Rarity } from './data/rewards';
 import { findSlot } from './data/layout';
+import { LIFTS, challengeComplete, challengeRewards, fmtStep, kzbbCount, kzbbDaily, liftProgress, stonesEarned, totalStones } from './data/challenge';
 import type { TimelapseFrame } from './world/world';
 import { Metric, chartData, garden, groupInventory, hud, progress, today, workout, MAX_BACK_DAYS } from './ui/panels';
 import { World } from './world/world';
@@ -234,13 +235,30 @@ $('celebrate').addEventListener('click', (e) => {
 function setTask(day: string, id: TaskId, value: boolean) {
   const before = isWon(store.state, day);
   store.setTask(day, id, value);
+  if (value) afterTick(day, id, before);
+}
+
+function changeKzbb(day: string, delta: number) {
+  const before = isWon(store.state, day);
+  const wasDone = !!store.day(day).done.kzbb;
+  const n = kzbbCount(store.state, day) + delta;
+  store.setKzbb(day, n);
+  const target = kzbbDaily(day);
+  if (!wasDone && store.day(day).done.kzbb) afterTick(day, 'kzbb', before);
+  else if (delta > 0) {
+    sound.chime('plant');
+    toast(n < target ? `${n} today. ${target - n} to go.` : `${n} today. Above target.`);
+  }
+}
+
+/** A task just got ticked: packet, sale moment, maybe a won day. */
+function afterTick(day: string, id: TaskId, before: boolean) {
   const after = isWon(store.state, day);
-  if (!value) return;
   const isSale = id === 'kzbb';
   if (isSale) {
     world?.saleBurst();
     sound.chime('sale');
-    toast('Two in the bag. Top seller.', 2200);
+    toast(`${kzbbCount(store.state, day)} in the bag. Top seller.`, 2200);
   }
   const token = `f:${day}:${id}`;
   // the sale gets its moment in the garden before the packet covers the screen
@@ -542,6 +560,14 @@ panel.addEventListener('click', (e) => {
   const t = e.target as HTMLElement;
   const q = <T extends HTMLElement>(sel: string) => t.closest(sel) as T | null;
 
+  const kz = q('[data-kzbb]');
+  if (kz) return changeKzbb(ui.day, Number(kz.dataset.kzbb));
+  const slot = q('[data-tba]');
+  if (slot) {
+    store.toggleTba(ui.day, Number(slot.dataset.tba));
+    if (store.day(ui.day).tba?.[Number(slot.dataset.tba)]) sound.chime('plant');
+    return;
+  }
   const task = q('[data-task]');
   if (task) {
     const id = task.dataset.task as TaskId;
@@ -774,7 +800,104 @@ async function importBackup(f?: File) {
 
 const sleepNights = (s: State) => Object.values(s.days).filter((d) => d.done.sleep).length;
 
+// ---------- Challenge rewards ----------
+
+let knownRewards = new Set(challengeRewards(store.state).map((r) => r.token));
+let knownStones = stonesEarned(store.state);
+let knownComplete = challengeComplete(store.state);
+let autoPlacing = false;
+
+function placeAutoItems() {
+  const pending = autoPending(store.state);
+  if (!pending.length || autoPlacing) return;
+  autoPlacing = true;
+  queueMicrotask(() => {
+    for (const t of autoPending(store.state)) {
+      const spot = findSlot(store.state.placed, 0.35);
+      store.place({ token: t.token, kind: t.kind, x: spot.x, z: spot.z, rot: Math.random() * Math.PI * 2, seed: Math.floor(Math.random() * 1e9) });
+    }
+    autoPlacing = false;
+  });
+}
+
+function rewardCard(rarity: Rarity, kicker: string, title: string, text: string, actions: string) {
+  const el = $('reveal');
+  el.innerHTML = `
+    <div class="result ${rarity}" style="--rc:${RARITY_COLORS[rarity]}">
+      <div class="burst"></div>
+      <div class="result-rarity">${kicker}</div>
+      <h1>${title}</h1>
+      <p>${text}</p>
+      <div class="result-actions">${actions}<button class="btn primary" data-next>Nice</button></div>
+    </div>`;
+  el.hidden = false;
+  sound.chime(rarity);
+  el.onclick = (e) => {
+    const b = e.target as HTMLElement;
+    const see = b.closest('[data-see-token]') as HTMLElement | null;
+    if (see) {
+      const p = store.state.placed.find((x) => x.token === see.dataset.seeToken);
+      closeReveal();
+      if (p) {
+        world?.focusOn(p.x, p.z);
+        syncViewButton();
+        setSheet('peek');
+      }
+    } else if (b.closest('[data-place-circle]')) {
+      closeReveal();
+      beginPlant('stoneCircle');
+    } else if (b.closest('[data-next]')) closeReveal();
+  };
+}
+
+function checkChallenge(s: State) {
+  const rewards = challengeRewards(s);
+  const fresh = rewards.filter((r) => !knownRewards.has(r.token));
+  knownRewards = new Set(rewards.map((r) => r.token));
+  const stones = stonesEarned(s);
+  const newStones = stones > knownStones;
+  knownStones = stones;
+  const complete = challengeComplete(s);
+  const newComplete = complete && !knownComplete;
+  knownComplete = complete;
+
+  for (const r of fresh) {
+    if (r.kind === 'beehive')
+      queue(() => rewardCard('rare', 'Weekly sales target hit', 'A beehive', `${r.reason}. It found a spot in your flowerbeds.`, `<button class="btn ghost" data-see-token="${r.token}">See it</button>`));
+    if (r.kind === 'birdhouse')
+      queue(() => rewardCard('rare', 'Callback slots target hit', 'A birdhouse', `${r.reason}. You controlled the input. It found a spot in your flowerbeds.`, `<button class="btn ghost" data-see-token="${r.token}">See it</button>`));
+  }
+  if (newStones) {
+    const p = liftProgress(s);
+    // describe the newest step: the lift whose latest hit is most recent
+    const latest = p
+      .map((x) => ({ x, date: x.reached ? x.hits[x.reached - 1] ?? '' : '' }))
+      .sort((a, b) => (a.date < b.date ? 1 : -1))[0];
+    const step = latest.x.reached ? `${latest.x.lift.name}: ${fmtStep(latest.x.lift, latest.x.lift.steps[latest.x.reached - 1])}. ` : '';
+    const circlePlaced = s.placed.some((x) => x.kind === 'stoneCircle');
+    queue(() =>
+      rewardCard(
+        'epic',
+        `Strength step · ${stones}/${totalStones()}`,
+        circlePlaced ? 'A stone rises' : 'Your stone circle',
+        `${step}${circlePlaced ? 'A new standing stone rises in your circle.' : 'Place your stone circle. Every strength step raises one of its twelve stones.'}`,
+        circlePlaced
+          ? `<button class="btn ghost" data-see-token="c:circle">See it</button>`
+          : `<button class="btn ghost" data-place-circle>Place it</button>`,
+      ),
+    );
+  }
+  if (newComplete)
+    queue(() =>
+      rewardCard('legendary', 'Challenge complete', 'The monument', `Twelve stones, ${LIFTS.length} lifts, and 3+ KZBB a day. You did exactly what you wrote in that notebook.`, `<button class="btn ghost" data-see-token="c:circle">See it</button>`),
+    );
+  const prog = liftProgress(s).map((x) => x.reached);
+  world?.setChallenge(prog, complete);
+}
+
 store.subscribe((s) => {
+  placeAutoItems();
+  checkChallenge(s);
   world?.sync(s.placed);
   world?.setFireflies(sleepNights(s) ? 8 + sleepNights(s) * 3 : 0);
   if (world && world.weather !== weatherNow()) world.setWeather(weatherNow(), s.settings.timeOfDay);
@@ -795,6 +918,8 @@ setInterval(() => {
 }, 30_000);
 
 render(true);
+placeAutoItems();
+world?.setChallenge(liftProgress(store.state).map((x) => x.reached), challengeComplete(store.state));
 world?.setFireflies(sleepNights(store.state) ? 8 + sleepNights(store.state) * 3 : 0);
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
