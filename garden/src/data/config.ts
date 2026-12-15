@@ -51,7 +51,7 @@ export const TASKS: Record<TaskId, TaskDef> = {
   clean: { id: 'clean', title: 'Ate clean', hint: 'Nothing bad. Cooked my own food, no Jumbo ready-meals.', flower: 'daisy' },
   // Internal id stays 'coffee' so earlier ticks, won days and flowers keep counting.
   coffee: { id: 'coffee', title: 'Meditate', hint: 'A few quiet minutes. Breathe, reset, focus.', flower: 'lavender' },
-  kzbb: { id: 'kzbb', title: '2+ KZBB sales', hint: 'Two is the floor. Top seller.', flower: 'sunflower' },
+  kzbb: { id: 'kzbb', title: 'KZBB sales', hint: 'Count every deal. The target rises with the challenge.', flower: 'sunflower' },
   jumbo: { id: 'jumbo', title: 'Groceries at Jumbo', hint: 'Shop for the week. Ingredients, not snacks.', flower: 'cornflower' },
   reflect: { id: 'reflect', title: 'Reflect on the week', hint: 'Write down what went well and what is next.', flower: 'foxglove' },
   walk: { id: 'walk', title: 'Take a walk', hint: 'Slow down. Get outside.', flower: 'tulip' },
@@ -140,7 +140,10 @@ export type LandmarkKind =
   | 'cherry'
   | 'pond'
   | 'waterfall'
-  | 'goldenTree';
+  | 'goldenTree'
+  | 'beehive'
+  | 'birdhouse'
+  | 'stoneCircle';
 
 export type ItemKind = 'flower' | LandmarkKind;
 
@@ -156,7 +159,13 @@ export const LANDMARK_NAMES: Record<LandmarkKind, string> = {
   pond: 'Lily pond',
   waterfall: 'Waterfall',
   goldenTree: 'Golden tree',
+  beehive: 'Beehive',
+  birdhouse: 'Birdhouse',
+  stoneCircle: 'Stone circle',
 };
+
+/** Challenge items that place themselves in the flowerbeds. */
+export const AUTO_PLACED: ItemKind[] = ['flower', 'beehive', 'birdhouse'];
 
 const LANDMARK_CYCLE: LandmarkKind[] = ['birch', 'boulder', 'bush', 'oak', 'lantern', 'pine', 'bench', 'cherry'];
 

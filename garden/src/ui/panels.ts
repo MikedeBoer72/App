@@ -31,6 +31,7 @@ import {
   type SetEntry,
   type Token,
 } from '../data/store';
+import { challengeCard, challengeOverview, kzbbCard, liftTarget, reflectFacts, tbaCard } from './challengePanel';
 import { RARITY_COLORS, RARITY_NAMES, RARE_COLORS, collectionKey, type Rarity } from '../data/rewards';
 
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -68,13 +69,14 @@ export function today(s: State, day: string): string {
 
   const cards = tasks
     .map((id) => {
+      if (id === 'kzbb') return kzbbCard(s, day) + tbaCard(s, day);
       const t = TASKS[id];
       const done = !!entry.done[id];
       const extra =
         id === 'workout'
           ? `<button class="link" data-goto="workout">Open ${split ? WORKOUTS[split].title.toLowerCase() : ''} workout →</button>`
           : id === 'reflect'
-            ? `<textarea data-reflect placeholder="What went well this week?\nWhere did I slip, and why?\nHow many KZBB did I close?\nWhat is my focus for next week?">${esc(entry.reflection ?? '')}</textarea>`
+            ? `${reflectFacts(s, day)}<textarea data-reflect placeholder="What went well this week?\nWhere did I slip, and why?\nHow many KZBB did I close?\nWhat is my focus for next week?">${esc(entry.reflection ?? '')}</textarea>`
             : '';
       return `
       <div class="card" style="padding:0">
@@ -111,6 +113,7 @@ export function today(s: State, day: string): string {
       </div>
     </div>
     <div class="daybar">${tasks.map((t) => `<i class="${entry.done[t] ? 'on' : ''}"></i>`).join('')}</div>
+    ${challengeCard(s, day)}
     ${cards}
     <div class="card ${won ? 'won' : ''}">
       ${
@@ -173,6 +176,7 @@ export function workout(s: State, day: string, chosen: Split | null): string {
             <span class="ex-name">${ex.name}</span>
             ${isPR ? '<span class="pr">PR</span>' : ''}
           </div>
+          ${liftTarget(s, ex.id)}
           <div class="ex-last row">
             <span style="flex:1">${last ? `Last (${shortDate(last.date)}): ${last.sets.map((x) => fmtSet(x, ex.mode)).join(' · ')}` : 'First time. Set your baseline.'}</span>
             ${last ? `<button class="copy-last" data-copy="${ex.id}">Use last</button>` : ''}
@@ -231,6 +235,7 @@ export function progress(s: State, exId: string, metric: Metric): string {
   return `
     <h2>Progress</h2>
     <p class="sub">The garden shows the habit. These numbers show the work.</p>
+    ${challengeOverview(s)}
     <div class="tiles">
       <div class="tile"><b>${currentStreak(s)}</b><span>Current streak</span></div>
       <div class="tile"><b>${bestStreak(s)}</b><span>Best streak</span></div>

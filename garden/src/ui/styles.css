@@ -216,3 +216,38 @@ body.cinema .hud, body.cinema .sheet, body.cinema #stick, body.cinema .zoom { op
 .tl-label { font-family: var(--serif); font-size: 40px; font-weight: 600; color: #f3efe4; }
 .tl-sub { font-size: 15px; color: rgba(243,239,228,.8); margin-top: 2px; }
 .tl-stop { pointer-events: auto; position: fixed; bottom: calc(env(safe-area-inset-bottom) + 28px); left: 50%; transform: translateX(-50%); }
+
+/* ---------- 12-week challenge ---------- */
+.counter { display: flex; align-items: center; gap: 4px; }
+.counter button { width: 38px; height: 38px; border-radius: 12px; background: rgba(243,239,228,.1); font-size: 22px; line-height: 1; color: var(--ink); }
+.counter button:active { background: rgba(243,239,228,.2); }
+.counter button:disabled { opacity: .35; }
+.counter b { min-width: 28px; text-align: center; font-family: var(--serif); font-size: 22px; }
+.slots { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-top: 10px; }
+.slot { padding: 10px 0; border-radius: 10px; font-size: 13px; font-weight: 600; background: rgba(243,239,228,.06); border: 1px dashed rgba(243,239,228,.2); color: var(--ink-2); }
+.slot.on { background: rgba(127,179,255,.22); border: 1px solid rgba(127,179,255,.7); color: var(--ink); }
+.slot-count { font-family: var(--serif); font-size: 20px; color: var(--ink-2); }
+.slot-count.hit { color: #9cc4ff; }
+.challenge-card { display: block; width: 100%; text-align: left; border-color: rgba(230,199,124,.35); background: linear-gradient(135deg, rgba(230,199,124,.12), rgba(243,239,228,.03)); }
+.challenge-kicker { font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: var(--gold); font-weight: 700; }
+.cbar { margin-top: 10px; }
+.cbar-top { display: flex; justify-content: space-between; font-size: 13px; color: var(--ink-2); margin-bottom: 4px; }
+.cbar-top b { color: var(--ink); }
+.cbar-track { height: 6px; border-radius: 6px; background: rgba(243,239,228,.1); overflow: hidden; }
+.cbar-track i { display: block; height: 100%; border-radius: 6px; transition: width .4s ease; }
+.challenge .lift { margin-bottom: 12px; font-size: 14px; }
+.steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 6px; }
+.step { text-align: center; padding: 7px 0; border-radius: 9px; font-size: 13px; font-weight: 600; background: rgba(243,239,228,.05); border: 1px dashed rgba(243,239,228,.18); color: var(--ink-2); }
+.step.on { background: color-mix(in srgb, var(--lc) 25%, transparent); border: 1px solid var(--lc); color: var(--ink); }
+.step.cur { border: 1px solid var(--lc); color: var(--ink); }
+.weeks { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; }
+.wk { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 10px; color: var(--ink-2); }
+.wk-col { position: relative; width: 100%; height: 90px; background: rgba(243,239,228,.04); border-radius: 5px; overflow: hidden; }
+.wk-bar { position: absolute; left: 2px; right: 2px; bottom: 0; background: rgba(230,199,124,.45); border-radius: 4px 4px 0 0; }
+.wk-bar.hit { background: var(--gold); }
+.wk-target { position: absolute; left: 0; right: 0; height: 2px; background: rgba(243,239,228,.75); }
+.wk.future { opacity: .45; }
+.lift-target { font-size: 13px; color: var(--ink-2); margin: -2px 0 8px; padding-left: 8px; border-left: 3px solid var(--lc, var(--sage)); }
+.lift-target b { color: var(--ink); }
+.lift-target.hit { color: var(--sage); }
+.reflect-facts { font-size: 13px; color: var(--ink-2); margin-bottom: 8px; line-height: 1.5; } .reflect-facts b { color: var(--ink); }

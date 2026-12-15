@@ -246,6 +246,14 @@ export class World {
     this.refreshHoles();
   }
 
+  private challenge = { reached: [0, 0, 0], complete: false };
+
+  /** Stone circle: how many steps each lift reached, and whether the monument stands. */
+  setChallenge(reached: number[], complete: boolean) {
+    this.challenge = { reached, complete };
+    for (const l of this.items.values()) l.built.setProgress?.(reached, complete);
+  }
+
   sync(placed: Placed[]) {
     const want = new Set(placed.map((p) => p.token));
     for (const [tok, live] of this.items) {
@@ -259,6 +267,7 @@ export class World {
     for (const p of placed) {
       if (this.items.has(p.token)) continue;
       const built = buildItem(p.kind, p.seed, p.species, p.rarity);
+      built.setProgress?.(this.challenge.reached, this.challenge.complete);
       built.object.position.set(p.x, groundY(p.x, p.z), p.z);
       built.object.rotation.y = p.rot;
       this.scene.add(built.object);

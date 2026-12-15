@@ -9,7 +9,7 @@ A calm 3D garden that grows every day you keep your word. Built as an iPhone web
 | Morning workout (Legs → Push → Pull, then repeat) | Groceries at Jumbo |
 | Ate clean / cooked my own food | Reflect on the week (a short journal) |
 | Meditate | Take a walk |
-| 2+ KZBB sales | |
+| KZBB sales (target rises, see below) | |
 | In bed by 23:00 | In bed by 23:00 |
 
 - **Every task you tick earns a seed packet.** Tap to tear it open and the flower plants itself in the garden's beds, in a spiral around the house path, so you never have to plant 100 daisies by hand. Each task has its own flower: workout = red poppy, clean = daisy, meditate = lavender, KZBB = sunflower, Jumbo = cornflower, reflect = foxglove, walk = wild tulip, sleep = moonflower.
@@ -23,6 +23,14 @@ A calm 3D garden that grows every day you keep your word. Built as an iPhone web
 - **Seasons follow the calendar.** Spring brings cherry blossom and falling petals, summer is green and golden, autumn turns the trees yellow and orange with falling leaves, and winter brings snow and bare branches. You can preview a season under Garden → Season.
 - **Sound:** every sound is generated in code: wind, birds by day, crickets at night, the waterfall and pond getting louder as you walk closer, rain, thunder, and a chime when you plant something or win the day. It can be switched off under Garden → Sound. On iPhone, the silent switch mutes it.
 - You can fix the last 7 days if you forgot to tick something.
+
+## The 12-week challenge (16 Dec 2026 – 10 Mar 2027)
+
+- **Strength:** a step up every 3 weeks, hit with an 8-rep heavy set. Incline DB press 34 → 36 → 38 → 40 kg. Leg press 160 → 170 → 180 kg, then 180 kg on all 3 sets (the machine goes up in 10 kg). Pull-ups: 8 bodyweight reps → +2.5 → +5 → +10 kg. Each step raises a standing stone in your stone circle, 12 in total.
+- **KZBB:** counted with − / + on Today. The weekly target is the daily rate × 6 work days, and the rate starts at 1.5 a day and rises 0.2 every week to 3.7 (the floor is 3). The daily task ticks itself at the rounded daily rate: 2 a day at first, then 3 from week 6 and 4 from week 11.
+- **Urgent callback slots:** tap the 9:00 to 10:30 slots you filled. The target is 2 a morning, then one more every 3 weeks (up to 5).
+- **Rewards:** hitting a weekly KZBB target gives a beehive and a weekly slots target gives a birdhouse. Both place themselves in the flowerbeds. All 12 stones plus 3+ KZBB a day in the final week raise the monument in the middle of the circle.
+- Progress → 12-week challenge shows every step, a week-by-week KZBB chart with the target line, and your totals. The workout log shows your next step under each challenge lift. Change the numbers in `src/data/challenge.ts`.
 
 ## Workouts
 
