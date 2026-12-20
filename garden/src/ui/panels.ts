@@ -34,7 +34,6 @@ import {
 } from '../data/store';
 import { challengeCard, challengeOverview, kzbbRow, liftTarget, reflectFacts } from './challengePanel';
 import { sum } from '../data/food';
-import { SKINS } from '../world/avatar';
 import { RARITY_COLORS, RARITY_NAMES, RARE_COLORS, collectionKey, type Rarity } from '../data/rewards';
 
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -344,13 +343,6 @@ export function garden(s: State): string {
           </div>`
         : ''
     }
-    <h3>Your character</h3>
-    <p class="muted" style="margin:-4px 0 10px">Seen in third person. Tap the view button (top right) to switch between first person, third person and the bird's-eye view.</p>
-    <div class="skins">${SKINS.map(
-      (k) => `<button class="skin ${s.settings.skin === k.id ? 'on' : ''}" data-skin="${k.id}">
-        <span class="skin-sw">${k.colors.map((c) => `<i style="background:${c}"></i>`).join('')}</span>
-        <b>${k.name}</b><small>${k.blurb}</small></button>`,
-    ).join('')}</div>
     <h3>To place</h3>
     ${
       inv.length

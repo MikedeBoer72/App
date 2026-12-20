@@ -6,7 +6,6 @@ import type { Placed, TimeOfDay } from '../data/store';
 import { Environment } from './environment';
 import { HOUSE_POS, buildHouse, type HouseBuild } from './house';
 import { buildItem, type BuiltItem } from './items';
-import { buildAvatar, type Avatar, type SkinId } from './avatar';
 import { Grass, Ground } from './meadow';
 import { groundY } from './noise';
 import { buildStartSign, glowMaterials, warmMaterials } from './props';
@@ -58,29 +57,12 @@ export class World {
   yaw = 0;
   pitch = -0.05;
   mode: 'walk' | 'overview' = 'walk';
-  /** walking with the camera behind your character instead of through your eyes */
-  thirdPerson = false;
-  private avatar: Avatar | null = null;
-  private skin: SkinId = 'gardener';
-  private walkAmount = 0;
-  private lastPos = new THREE.Vector3();
-
-  get view(): 'first' | 'third' | 'overview' {
-    return this.mode === 'overview' ? 'overview' : this.thirdPerson ? 'third' : 'first';
+  get view(): 'first' | 'overview' {
+    return this.mode === 'overview' ? 'overview' : 'first';
   }
 
-  setView(v: 'first' | 'third' | 'overview') {
+  setView(v: 'first' | 'overview') {
     this.mode = v === 'overview' ? 'overview' : 'walk';
-    if (v !== 'overview') this.thirdPerson = v === 'third';
-    if (this.thirdPerson && !this.avatar) this.setSkin(this.skin);
-  }
-
-  setSkin(id: SkinId) {
-    this.skin = id;
-    if (this.avatar) this.scene.remove(this.avatar.group);
-    this.avatar = buildAvatar(id);
-    this.avatar.group.traverse((o) => ((o as THREE.Mesh).isMesh ? ((o as THREE.Mesh).receiveShadow = true) : null));
-    this.scene.add(this.avatar.group);
   }
   private camTarget = new THREE.Vector3();
   private camPos = new THREE.Vector3();
@@ -790,16 +772,7 @@ export class World {
     const eye = this.eyePosition();
     let desiredPos: THREE.Vector3;
     let desiredTarget: THREE.Vector3;
-    if (this.mode === 'walk' && this.thirdPerson) {
-      // over-the-shoulder chase camera
-      const pitch = THREE.MathUtils.clamp(this.pitch, -0.9, 0.5);
-      const look = new THREE.Vector3(-Math.sin(this.yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(this.yaw) * Math.cos(pitch));
-      const head = new THREE.Vector3(this.pos.x, groundY(this.pos.x, this.pos.z) + 1.55, this.pos.z);
-      // character in the lower third, looking past them at the garden
-      desiredTarget = head.clone().addScaledVector(look, 6).setY(head.y + look.y * 6 + 0.2);
-      desiredPos = head.clone().addScaledVector(look, -4.6).setY(head.y + 1.05 - look.y * 4.6);
-      desiredPos.y = Math.max(desiredPos.y, groundY(desiredPos.x, desiredPos.z) + 0.4);
-    } else if (this.mode === 'walk') {
+    if (this.mode === 'walk') {
       desiredPos = eye;
       const look = new THREE.Vector3(-Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), -Math.cos(this.yaw) * Math.cos(this.pitch));
       desiredTarget = eye.clone().add(look);
@@ -817,21 +790,8 @@ export class World {
         desiredPos = tl.center.clone().add(new THREE.Vector3(Math.sin(tl.angle) * tl.radius, tl.radius * 0.62, Math.cos(tl.angle) * tl.radius));
       }
     }
-    const k = 1 - Math.exp(-dt * (this.tl ? 2.5 : this.mode === 'walk' ? (this.thirdPerson ? 10 : 30) : 4));
+    const k = 1 - Math.exp(-dt * (this.tl ? 2.5 : this.mode === 'walk' ? 30 : 4));
 
-    // --- your character ---
-    if (this.avatar) {
-      const show = this.thirdPerson && !this.tl && !this.placing;
-      this.avatar.group.visible = show;
-      if (show) {
-        const moved = Math.hypot(this.pos.x - this.lastPos.x, this.pos.z - this.lastPos.z) / Math.max(dt, 1e-3);
-        this.walkAmount += (Math.min(1, moved / 2.6) - this.walkAmount) * Math.min(1, dt * 8);
-        this.avatar.group.position.set(this.pos.x, groundY(this.pos.x, this.pos.z), this.pos.z);
-        this.avatar.group.rotation.y = this.yaw + Math.PI;
-        this.avatar.update(t, this.bob * 0.7, this.walkAmount);
-      }
-    }
-    this.lastPos.copy(this.pos);
     this.camPos.lerp(desiredPos, k);
     this.camTarget.lerp(desiredTarget, k);
     this.camera.position.copy(this.camPos);

@@ -50,9 +50,8 @@ Edit `src/data/config.ts` (`WORKOUTS`) to change exercises. Every exercise has 3
 
 ## Controls
 
-- **iPhone:** drag on the left side of the screen to walk (joystick) and on the right side to look around, or just tap a spot on the ground to walk there. The view button (top right) cycles through first person, third person and the bird's-eye view (drag to pan, +/− to zoom).
+- **iPhone:** drag on the left side of the screen to walk (joystick) and on the right side to look around, or just tap a spot on the ground to walk there. The view button (top right) switches between walking and the bird's-eye view (drag to pan, +/− to zoom).
 - **Menu:** the arrow on the left edge opens the sidebar: Today, Workout, Food, Sales, Progress and Garden. "Garden view" at the bottom closes it.
-- **Character:** Garden → Your character. Pick from five original looks, seen in third person: The Gardener, Storm Captain, Thunder Monk, Shadow Knight or Gym King.
 - **Desktop:** WASD or the arrow keys, drag to look, Shift to walk faster.
 
 ## Data

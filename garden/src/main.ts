@@ -11,7 +11,6 @@ import { sales } from './ui/challengePanel';
 import { food, initFood } from './ui/food';
 import { World } from './world/world';
 import { sound } from './audio';
-import { SKINS, type SkinId } from './world/avatar';
 import { resolveTime } from './world/environment';
 import { seasonFor, type Season } from './world/seasons';
 import type { Weather } from './world/weather';
@@ -49,8 +48,6 @@ try {
   world.onLightning = (c) => sound.thunder(c);
   world.setHouseLevel(houseLevelFor(wonDays(store.state).length));
   world.sync(store.state.placed);
-  world.setSkin(store.state.settings.skin as SkinId);
-  world.setView(store.state.settings.view);
 } catch (err) {
   console.error(err);
   $('world').innerHTML = '<div style="padding:120px 24px;text-align:center;color:#c9c5b8">3D is not available on this device, but your tasks and workouts still work.</div>';
@@ -644,20 +641,6 @@ panel.addEventListener('click', (e) => {
   const plant = q('[data-plant]');
   if (plant) return beginPlant(plant.dataset.plant!);
   if (q('[data-open-all]')) return openAll();
-  const skin = q('[data-skin]');
-  if (skin) {
-    const id = skin.dataset.skin as SkinId;
-    store.update((s) => {
-      s.settings.skin = id;
-      s.settings.view = 'third';
-    });
-    world?.setSkin(id);
-    world?.setView('third');
-    syncViewButton();
-    setSheet('peek');
-    toast(`${SKINS.find((k) => k.id === id)!.name}. Walk around.`);
-    return;
-  }
   if (q('[data-open-packets]')) return openPacketsUI();
   const tlb = q('[data-timelapse]');
   if (tlb) return playTimelapse(tlb.dataset.timelapse === 'record');
@@ -788,10 +771,9 @@ $('place-confirm').addEventListener('click', () => {
 
 const VIEW_ICONS = {
   first: '<svg viewBox="0 0 24 24"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
-  third: '<svg viewBox="0 0 24 24"><circle cx="12" cy="5.5" r="2.5"/><path d="M12 8.5v6M8 11l4-1.5 4 1.5M9.5 21l2.5-6.5 2.5 6.5"/></svg>',
   overview: '<svg viewBox="0 0 24 24"><path d="M3 7l6-3 6 3 6-3v13l-6 3-6-3-6 3z"/><path d="M9 4v13M15 7v13"/></svg>',
 };
-const VIEW_NAMES = { first: 'First person', third: 'Third person', overview: "Bird's-eye view" };
+const VIEW_NAMES = { first: 'Walking', overview: "Bird's-eye view" };
 
 function syncViewButton() {
   const v = world?.view ?? 'first';
@@ -801,10 +783,8 @@ function syncViewButton() {
 }
 $('btn-view').addEventListener('click', () => {
   if (!world) return;
-  const next = ({ first: 'third', third: 'overview', overview: 'first' } as const)[world.view];
+  const next = world.view === 'first' ? 'overview' : 'first';
   world.setView(next);
-  // remember first or third person; the bird's-eye view is a quick look
-  if (next !== 'overview' && store.state.settings.view !== next) store.update((s) => void (s.settings.view = next));
   syncViewButton();
   toast(VIEW_NAMES[next], 1200);
 });

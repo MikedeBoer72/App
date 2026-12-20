@@ -75,8 +75,6 @@ export interface State {
     sound: boolean;
     kcal: number;
     protein: number;
-    view: 'first' | 'third';
-    skin: string;
   };
 }
 
@@ -92,7 +90,7 @@ function fresh(): State {
     opened: [],
     foods: [],
     savedMeals: [],
-    settings: { timeOfDay: 'live', quality: 'high', season: 'live', sound: true, kcal: DEFAULT_KCAL, protein: DEFAULT_PROTEIN, view: 'first', skin: 'gardener' },
+    settings: { timeOfDay: 'live', quality: 'high', season: 'live', sound: true, kcal: DEFAULT_KCAL, protein: DEFAULT_PROTEIN },
   };
 }
 
