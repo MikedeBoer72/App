@@ -15,6 +15,7 @@ import {
 import { addDays, todayKey } from './dates';
 import { rollPacket, type PacketResult, type Rarity } from './rewards';
 import { TBA_SLOTS, challengeRewards, kzbbDaily } from './challenge';
+import { DEFAULT_KCAL, DEFAULT_PROTEIN, FOOD_SINCE, isClean, sum, type Food, type FoodLog, type SavedMeal } from './food';
 
 export interface SetEntry {
   reps: number | null;
@@ -35,6 +36,10 @@ export interface DayEntry {
   kzbb?: number;
   /** urgent callback slots filled, one per morning slot */
   tba?: boolean[];
+  /** food eaten that day */
+  food?: FoodLog[];
+  /** morning weigh-in, kg */
+  weight?: number;
 }
 
 export interface Placed {
@@ -60,7 +65,17 @@ export interface State {
   placed: Placed[];
   /** Seed-packet tokens that have been opened. */
   opened: string[];
-  settings: { timeOfDay: TimeOfDay; quality: 'high' | 'battery'; season: SeasonSetting; sound: boolean };
+  /** your own foods: quick adds you saved and scanned products */
+  foods: Food[];
+  savedMeals: SavedMeal[];
+  settings: {
+    timeOfDay: TimeOfDay;
+    quality: 'high' | 'battery';
+    season: SeasonSetting;
+    sound: boolean;
+    kcal: number;
+    protein: number;
+  };
 }
 
 const KEY = 'bloom-garden/v1';
@@ -73,7 +88,9 @@ function fresh(): State {
     sessions: {},
     placed: [],
     opened: [],
-    settings: { timeOfDay: 'live', quality: 'high', season: 'live', sound: true },
+    foods: [],
+    savedMeals: [],
+    settings: { timeOfDay: 'live', quality: 'high', season: 'live', sound: true, kcal: DEFAULT_KCAL, protein: DEFAULT_PROTEIN },
   };
 }
 
@@ -83,7 +100,7 @@ function load(): State {
     if (raw) {
       const s = JSON.parse(raw) as State;
       const f = fresh();
-      return { ...f, ...s, opened: s.opened ?? [], settings: { ...f.settings, ...s.settings } };
+      return { ...f, ...s, opened: s.opened ?? [], foods: s.foods ?? [], savedMeals: s.savedMeals ?? [], settings: { ...f.settings, ...s.settings } };
     }
   } catch {
     /* storage blocked or corrupt: start fresh */
@@ -155,6 +172,34 @@ class Store {
       const d = (s.days[key] ??= { done: {} });
       const arr = (d.tba ??= TBA_SLOTS.map(() => false));
       arr[i] = !arr[i];
+    });
+  }
+
+  // ----- Food -----
+
+  /** Change a day's food log; "Ate clean" follows it from FOOD_SINCE on. */
+  editFood(key: string, mut: (log: FoodLog[], s: State) => void) {
+    this.update((s) => {
+      const d = (s.days[key] ??= { done: {} });
+      const log = (d.food ??= []);
+      mut(log, s);
+      recomputeClean(s, key);
+    });
+  }
+
+  setTargets(kcal: number, protein: number) {
+    this.update((s) => {
+      s.settings.kcal = kcal;
+      s.settings.protein = protein;
+      recomputeClean(s, todayKey());
+    });
+  }
+
+  setWeight(key: string, kg: number | null) {
+    this.update((s) => {
+      const d = (s.days[key] ??= { done: {} });
+      if (kg == null) delete d.weight;
+      else d.weight = kg;
     });
   }
 
@@ -246,6 +291,15 @@ class Store {
 }
 
 export const store = new Store();
+
+/** True when "Ate clean" is decided by the food log on this day. */
+export const cleanIsAuto = (key: string) => key >= FOOD_SINCE && tasksFor(key).includes('clean');
+
+function recomputeClean(s: State, key: string) {
+  if (!cleanIsAuto(key)) return;
+  const d = (s.days[key] ??= { done: {} });
+  d.done.clean = isClean(sum(d.food ?? []), s.settings.kcal, s.settings.protein);
+}
 
 // ---------- Derived values ----------
 

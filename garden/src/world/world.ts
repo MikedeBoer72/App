@@ -57,6 +57,13 @@ export class World {
   yaw = 0;
   pitch = -0.05;
   mode: 'walk' | 'overview' = 'walk';
+  get view(): 'first' | 'overview' {
+    return this.mode === 'overview' ? 'overview' : 'first';
+  }
+
+  setView(v: 'first' | 'overview') {
+    this.mode = v === 'overview' ? 'overview' : 'walk';
+  }
   private camTarget = new THREE.Vector3();
   private camPos = new THREE.Vector3();
   private move = new THREE.Vector2(); // joystick/keys, x = strafe, y = forward
@@ -784,6 +791,7 @@ export class World {
       }
     }
     const k = 1 - Math.exp(-dt * (this.tl ? 2.5 : this.mode === 'walk' ? 30 : 4));
+
     this.camPos.lerp(desiredPos, k);
     this.camTarget.lerp(desiredTarget, k);
     this.camera.position.copy(this.camPos);

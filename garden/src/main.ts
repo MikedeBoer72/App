@@ -6,14 +6,16 @@ import { RARITY_COLORS, RARITY_NAMES, resultBlurb, resultColor, resultName, roll
 import { findSlot } from './data/layout';
 import { LIFTS, challengeComplete, challengeRewards, fmtStep, kzbbCount, kzbbDaily, liftProgress, stonesEarned, totalStones } from './data/challenge';
 import type { TimelapseFrame } from './world/world';
-import { Metric, chartData, garden, groupInventory, hud, progress, today, workout, MAX_BACK_DAYS } from './ui/panels';
+import { Metric, chartData, dayNav, garden, groupInventory, hud, progress, today, workout, MAX_BACK_DAYS } from './ui/panels';
+import { sales } from './ui/challengePanel';
+import { food, initFood } from './ui/food';
 import { World } from './world/world';
 import { sound } from './audio';
 import { resolveTime } from './world/environment';
 import { seasonFor, type Season } from './world/seasons';
 import type { Weather } from './world/weather';
 
-type Tab = 'today' | 'workout' | 'progress' | 'garden';
+type Tab = 'today' | 'workout' | 'food' | 'sales' | 'progress' | 'garden';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -78,24 +80,27 @@ setInterval(() => {
   });
 }, 300);
 
-// ---------- Sheet ----------
+// ---------- Sidebar ----------
 
-const sheet = $('sheet');
-const setSheet = (state: 'peek' | 'open' | 'hidden') => (sheet.dataset.state = state);
-$('grabber').addEventListener('click', () => setSheet(sheet.dataset.state === 'open' ? 'peek' : 'open'));
+const drawer = $('drawer');
+/** 'open' shows the sidebar; anything else closes it and shows the garden. */
+const setSheet = (state: 'peek' | 'open' | 'hidden') => {
+  const open = state === 'open';
+  drawer.dataset.open = String(open);
+  document.body.classList.toggle('drawer-open', open);
+  if (state === 'hidden') document.body.classList.add('placing');
+  else document.body.classList.remove('placing');
+};
+$('drawer-handle').addEventListener('click', () => setSheet('open'));
+$('drawer-close').addEventListener('click', () => setSheet('peek'));
 
-// swipe the grabber/tabs area up or down
-let swipeY: number | null = null;
-for (const el of [$('grabber'), $('tabs')]) {
-  el.addEventListener('touchstart', (e) => (swipeY = e.touches[0].clientY), { passive: true });
-  el.addEventListener('touchend', (e) => {
-    if (swipeY == null) return;
-    const dy = e.changedTouches[0].clientY - swipeY;
-    if (dy < -30) setSheet('open');
-    if (dy > 30) setSheet('peek');
-    swipeY = null;
-  });
-}
+// swipe left on the rail to close
+let swipeX: number | null = null;
+$('tabs').addEventListener('touchstart', (e) => (swipeX = e.touches[0].clientX), { passive: true });
+$('tabs').addEventListener('touchend', (e) => {
+  if (swipeX != null && e.changedTouches[0].clientX - swipeX < -40) setSheet('peek');
+  swipeX = null;
+});
 
 $('tabs').addEventListener('click', (e) => {
   const b = (e.target as HTMLElement).closest('button[data-tab]') as HTMLElement | null;
@@ -126,6 +131,12 @@ function render(force = false) {
       break;
     case 'workout':
       panel.innerHTML = workout(s, ui.day, ui.split);
+      break;
+    case 'sales':
+      panel.innerHTML = sales(s, ui.day, dayNav(ui.day));
+      break;
+    case 'food':
+      panel.innerHTML = food(s, ui.day, dayNav(ui.day));
       break;
     case 'progress':
       panel.innerHTML = progress(s, ui.exId, ui.metric);
@@ -707,6 +718,16 @@ panel.addEventListener('change', (e) => {
   if (t.id === 'import-file') importBackup((t as HTMLInputElement).files?.[0]);
 });
 
+// ---------- Food ----------
+
+initFood({
+  day: () => ui.day,
+  toast: (m) => toast(m),
+  afterFood: (day, cleanBefore, wonBefore) => {
+    if (!cleanBefore && store.day(day).done.clean) afterTick(day, 'clean', wonBefore);
+  },
+});
+
 // ---------- Planting ----------
 
 function beginPlant(groupKey: string) {
@@ -748,16 +769,26 @@ $('place-confirm').addEventListener('click', () => {
 
 // ---------- View controls ----------
 
+const VIEW_ICONS = {
+  first: '<svg viewBox="0 0 24 24"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+  overview: '<svg viewBox="0 0 24 24"><path d="M3 7l6-3 6 3 6-3v13l-6 3-6-3-6 3z"/><path d="M9 4v13M15 7v13"/></svg>',
+};
+const VIEW_NAMES = { first: 'Walking', overview: "Bird's-eye view" };
+
 function syncViewButton() {
-  const ov = world?.mode === 'overview';
-  $('btn-view').textContent = ov ? '⌂' : '◎';
-  $('btn-view').setAttribute('aria-label', ov ? 'Back to walking' : "Bird's-eye view");
-  $('zoom').hidden = !ov;
+  const v = world?.view ?? 'first';
+  $('btn-view').innerHTML = VIEW_ICONS[v];
+  $('btn-view').setAttribute('aria-label', `${VIEW_NAMES[v]}. Tap to switch view.`);
+  $('zoom').hidden = v !== 'overview';
 }
 $('btn-view').addEventListener('click', () => {
-  world?.toggleOverview();
+  if (!world) return;
+  const next = world.view === 'first' ? 'overview' : 'first';
+  world.setView(next);
   syncViewButton();
+  toast(VIEW_NAMES[next], 1200);
 });
+syncViewButton();
 $('zoom').addEventListener('click', (e) => {
   const b = (e.target as HTMLElement).closest('[data-zoom]') as HTMLElement | null;
   if (!b || !world) return;

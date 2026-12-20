@@ -4,7 +4,7 @@
 
 import { weekday } from './dates';
 
-export type TaskId = 'workout' | 'clean' | 'coffee' | 'kzbb' | 'jumbo' | 'reflect' | 'walk' | 'sleep';
+export type TaskId = 'workout' | 'clean' | 'coffee' | 'kzbb' | 'jumbo' | 'reflect' | 'walk' | 'sleep' | 'wake';
 
 export interface TaskDef {
   id: TaskId;
@@ -21,7 +21,8 @@ export type FlowerSpecies =
   | 'cornflower'
   | 'foxglove'
   | 'tulip'
-  | 'moonflower';
+  | 'moonflower'
+  | 'morningGlory';
 
 export const FLOWER_NAMES: Record<FlowerSpecies, string> = {
   poppy: 'Red poppy',
@@ -32,6 +33,7 @@ export const FLOWER_NAMES: Record<FlowerSpecies, string> = {
   foxglove: 'Foxglove',
   tulip: 'Wild tulip',
   moonflower: 'Moonflower',
+  morningGlory: 'Morning glory',
 };
 
 /** Swatch colour for UI chips. */
@@ -44,6 +46,7 @@ export const FLOWER_COLORS: Record<FlowerSpecies, string> = {
   foxglove: '#d585b4',
   tulip: '#ec9a72',
   moonflower: '#eef2e6',
+  morningGlory: '#6f8fe6',
 };
 
 export const TASKS: Record<TaskId, TaskDef> = {
@@ -55,7 +58,8 @@ export const TASKS: Record<TaskId, TaskDef> = {
   jumbo: { id: 'jumbo', title: 'Groceries at Jumbo', hint: 'Shop for the week. Ingredients, not snacks.', flower: 'cornflower' },
   reflect: { id: 'reflect', title: 'Reflect on the week', hint: 'Write down what went well and what is next.', flower: 'foxglove' },
   walk: { id: 'walk', title: 'Take a walk', hint: 'Slow down. Get outside.', flower: 'tulip' },
-  sleep: { id: 'sleep', title: 'In bed by 23:00', hint: 'Phone away. Tonight decides tomorrow morning.', flower: 'moonflower' },
+  sleep: { id: 'sleep', title: 'In bed by 22:00', hint: 'Phone away. Seven hours before a 5:00 alarm.', flower: 'moonflower' },
+  wake: { id: 'wake', title: 'Up by 5:00', hint: 'Feet on the floor. Train at your own tempo, no rush.', flower: 'morningGlory' },
 };
 
 export const WEEKDAY_TASKS: TaskId[] = ['workout', 'clean', 'coffee', 'kzbb'];
@@ -64,9 +68,14 @@ export const SUNDAY_TASKS: TaskId[] = ['jumbo', 'reflect', 'walk'];
 /** The sleep task counts from the day it was introduced, so older won days stay won. */
 export const SLEEP_SINCE = '2026-12-05';
 
+/** Up by 5:00 counts from the day after it was introduced. */
+export const WAKE_SINCE = '2026-12-21';
+
 export function tasksFor(dateKey: string): TaskId[] {
   const base = weekday(dateKey) === 0 ? SUNDAY_TASKS : WEEKDAY_TASKS;
-  return dateKey >= SLEEP_SINCE ? [...base, 'sleep'] : base;
+  const out: TaskId[] = dateKey >= WAKE_SINCE ? ['wake', ...base] : [...base];
+  if (dateKey >= SLEEP_SINCE) out.push('sleep');
+  return out;
 }
 
 // ---------- Training ----------

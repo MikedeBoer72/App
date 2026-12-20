@@ -24,6 +24,7 @@ import {
   packets,
   discovered,
   isWon,
+  cleanIsAuto,
   store,
   summarize,
   wonDays,
@@ -31,7 +32,8 @@ import {
   type SetEntry,
   type Token,
 } from '../data/store';
-import { challengeCard, challengeOverview, kzbbCard, liftTarget, reflectFacts, tbaCard } from './challengePanel';
+import { challengeCard, challengeOverview, kzbbRow, liftTarget, reflectFacts } from './challengePanel';
+import { sum } from '../data/food';
 import { RARITY_COLORS, RARITY_NAMES, RARE_COLORS, collectionKey, type Rarity } from '../data/rewards';
 
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -54,6 +56,14 @@ export function hud(s: State): string {
 
 // ---------- Today ----------
 
+export function dayNav(day: string): string {
+  const minDay = addDays(todayKey(), -MAX_BACK_DAYS);
+  return `<div class="datenav">
+        <button data-day="-1" ${day <= minDay ? 'disabled' : ''} aria-label="Previous day">‹</button>
+        <button data-day="1" ${day === todayKey() ? 'disabled' : ''} aria-label="Next day">›</button>
+      </div>`;
+}
+
 export function today(s: State, day: string): string {
   const tasks = tasksFor(day);
   const entry = store.day(day);
@@ -62,14 +72,14 @@ export function today(s: State, day: string): string {
   const split = splitFor(day);
   const subtitle = split ? `${WORKOUTS[split].title} day` : 'Rest day: shop, reflect, walk';
   const isToday = day === todayKey();
-  const minDay = addDays(todayKey(), -MAX_BACK_DAYS);
 
   const winsBefore = wonDays(s).filter((k) => k < day).length;
   const unlock = LANDMARK_NAMES[landmarkForWin(winsBefore + 1)];
 
   const cards = tasks
     .map((id) => {
-      if (id === 'kzbb') return kzbbCard(s, day) + tbaCard(s, day);
+      if (id === 'kzbb') return kzbbRow(s, day);
+      if (id === 'clean' && cleanIsAuto(day)) return cleanRow(s, day);
       const t = TASKS[id];
       const done = !!entry.done[id];
       const extra =
@@ -107,10 +117,7 @@ export function today(s: State, day: string): string {
         <h2>${isToday ? 'Today' : weekdayName(day)}</h2>
         <p class="sub" style="margin:0">${weekdayName(day)} ${prettyDate(day)} · ${subtitle}</p>
       </div>
-      <div class="datenav">
-        <button data-day="-1" ${day <= minDay ? 'disabled' : ''} aria-label="Previous day">‹</button>
-        <button data-day="1" ${isToday ? 'disabled' : ''} aria-label="Next day">›</button>
-      </div>
+      ${dayNav(day)}
     </div>
     <div class="daybar">${tasks.map((t) => `<i class="${entry.done[t] ? 'on' : ''}"></i>`).join('')}</div>
     ${challengeCard(s, day)}
@@ -124,6 +131,23 @@ export function today(s: State, day: string): string {
     </div>
     ${!isToday ? `<p class="muted" style="text-align:center">Forgot to tick something? You can fix the last ${MAX_BACK_DAYS} days.</p>` : ''}
   `;
+}
+
+function cleanRow(s: State, day: string): string {
+  const tot = sum(s.days[day]?.food ?? []);
+  const done = !!s.days[day]?.done.clean;
+  const t = TASKS.clean;
+  return `
+    <div class="card" style="padding:0">
+      <button class="task ${done ? 'done' : ''}" data-goto="food">
+        <span class="check">${done ? '✓' : ''}</span>
+        <span style="flex:1">
+          <div class="task-title">Ate clean</div>
+          <div class="task-hint">${Math.round(tot.kcal)} / ${s.settings.kcal} kcal · ${Math.round(tot.p)} / ${s.settings.protein} g protein. Ticks itself from your food log →</div>
+          <div class="flower-tag"><i class="swatch" style="background:${FLOWER_COLORS[t.flower]}"></i>${done ? 'Earned' : 'Earns'} a seed packet · ${FLOWER_NAMES[t.flower].toLowerCase()}</div>
+        </span>
+      </button>
+    </div>`;
 }
 
 // ---------- Workout ----------

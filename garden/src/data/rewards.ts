@@ -30,6 +30,7 @@ export const RARE_COLORS: Record<FlowerSpecies, string> = {
   foxglove: '#f4f1ea',
   tulip: '#7b4fa8',
   moonflower: '#b9d0ff',
+  morningGlory: '#e07ab8',
 };
 
 export const RARE_NAMES: Record<FlowerSpecies, string> = {
@@ -41,6 +42,7 @@ export const RARE_NAMES: Record<FlowerSpecies, string> = {
   foxglove: 'White foxglove',
   tulip: 'Purple tulip',
   moonflower: 'Blue moonflower',
+  morningGlory: 'Pink morning glory',
 };
 
 export type PacketResult =
