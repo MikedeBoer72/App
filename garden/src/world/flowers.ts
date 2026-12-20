@@ -248,6 +248,23 @@ function bloomFor(species: FlowerSpecies, rnd: Rnd): Bloom {
       }
       break;
     }
+    case 'morningGlory': {
+      // a low climbing vine with blue trumpets and a pale star in the throat
+      const h = 0.22 + rnd() * 0.16;
+      const bx = (rnd() - 0.5) * 0.14, bz = (rnd() - 0.5) * 0.14;
+      parts.push(colorize(stem(h, 0.005, bx, bz), new THREE.Color('#4d7a35')));
+      const ring = headRing(rnd, 5, 0.055, 0.085, 1.35, 0.6, P('#5f84e0'));
+      const throat = disc(0.02, 0.028, C('#f4f1e2'));
+      for (const g of [...ring, throat]) add(g, h, bx, bz);
+      for (let i = 0; i < 3; i++) {
+        const g = leaf(0.1, 0.1);
+        g.rotateX(-1.1 - rnd() * 0.3);
+        g.rotateY(rnd() * Math.PI * 2);
+        g.translate(0, h * (0.15 + rnd() * 0.5), 0);
+        parts.push(colorize(g, GREEN));
+      }
+      break;
+    }
   }
   return { parts };
 }
@@ -261,6 +278,7 @@ const BLOOMS_PER_CLUMP: Record<FlowerSpecies, [number, number]> = {
   foxglove: [3, 5],
   tulip: [5, 8],
   moonflower: [4, 6],
+  morningGlory: [5, 8],
 };
 
 type GlowMode = 'none' | 'night' | 'always' | 'crystal';

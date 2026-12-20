@@ -6,11 +6,12 @@ A calm 3D garden that grows every day you keep your word. Built as an iPhone web
 
 | Mon–Sat | Sunday (rest and reflection) |
 |---|---|
+| Up by 5:00 | Up by 5:00 |
 | Morning workout (Legs → Push → Pull, then repeat) | Groceries at Jumbo |
-| Ate clean / cooked my own food | Reflect on the week (a short journal) |
+| Ate clean (ticks itself from the Food log) | Reflect on the week (a short journal) |
 | Meditate | Take a walk |
 | KZBB sales (target rises, see below) | |
-| In bed by 23:00 | In bed by 23:00 |
+| In bed by 22:00 | In bed by 22:00 |
 
 - **Every task you tick earns a seed packet.** Tap to tear it open and the flower plants itself in the garden's beds, in a spiral around the house path, so you never have to plant 100 daisies by hand. Each task has its own flower: workout = red poppy, clean = daisy, meditate = lavender, KZBB = sunflower, Jumbo = cornflower, reflect = foxglove, walk = wild tulip, sleep = moonflower.
 - **Rarity:** common 70%, rare 22% (a different colour), epic 7% (a flower that glows softly at night) and legendary 1% (a crystal flower or a golden tree that you place yourself). Garden → Collection shows what you have found. The roll is fixed per task and day, so reloading does not reroll it.
@@ -32,13 +33,26 @@ A calm 3D garden that grows every day you keep your word. Built as an iPhone web
 - **Rewards:** hitting a weekly KZBB target gives a beehive and a weekly slots target gives a birdhouse. Both place themselves in the flowerbeds. All 12 stones plus 3+ KZBB a day in the final week raise the monument in the middle of the circle.
 - Progress → 12-week challenge shows every step, a week-by-week KZBB chart with the target line, and your totals. The workout log shows your next step under each challenge lift. Change the numbers in `src/data/challenge.ts`.
 
+## Food
+
+- The Food tab tracks calories and protein per meal (breakfast, lunch, dinner, snacks). The default target is 3,000 kcal and 150 g protein (a lean bulk at 83 kg, 186 cm, training 6× a week). Change it under Food → Targets.
+- Add food from: recent foods, home-cooked plate estimates (stamppot, bolognese and so on, in 0.75×/1.5× portions), basic foods per 100 g, your own foods, **Quick add** (type the numbers), **saved meals** (one tap), or **Scan barcode**, which looks the product up in Open Food Facts and needs the camera and internet.
+- From 21 Dec 2026, **Ate clean ticks itself** when the day lands within ±10% of the calorie target with at least 90% of the protein target.
+- The morning weigh-in shows a 7-day average and the weekly trend, with advice on whether to adjust the calories.
+
+## Sales
+
+The Sales tab holds the KZBB counter, the six urgent callback slots, this challenge week's progress, the week-by-week KZBB chart and the last two weeks. Today shows KZBB as a status line that links here.
+
 ## Workouts
 
 Edit `src/data/config.ts` (`WORKOUTS`) to change exercises. Every exercise has 3 sets, and you log kg and reps for each. The last session is shown as placeholders so you know what to beat. The Progress tab charts estimated 1RM, top weight or total reps.
 
 ## Controls
 
-- **iPhone:** drag on the left side of the screen to walk (joystick) and on the right side to look around, or just tap a spot on the ground to walk there. ◎ switches to the bird's-eye view, where you drag to pan and use +/− to zoom.
+- **iPhone:** drag on the left side of the screen to walk (joystick) and on the right side to look around, or just tap a spot on the ground to walk there. The view button (top right) cycles through first person, third person and the bird's-eye view (drag to pan, +/− to zoom).
+- **Menu:** the arrow on the left edge opens the sidebar: Today, Workout, Food, Sales, Progress and Garden. "Garden view" at the bottom closes it.
+- **Character:** Garden → Your character. Pick from five original looks, seen in third person: The Gardener, Storm Captain, Thunder Monk, Shadow Knight or Gym King.
 - **Desktop:** WASD or the arrow keys, drag to look, Shift to walk faster.
 
 ## Data
